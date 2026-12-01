@@ -34,12 +34,16 @@ namespace LOP
             this.botFill = botFill ?? new TriGrabBotFill(() => 0, 0);
         }
 
-        /// <summary>i번째가 설 자리. 맵 SpawnPoint가 있으면 그대로, 없으면 반지름 7.8 m 고리.</summary>
+        /// <summary>
+        /// i번째가 설 자리. 각도는 대형의 i번째 자리와 같고(그래야 카드 구역이 사람 앞에 놓인다), 반지름은 7.8 m 고리.
+        /// 맵 SpawnPoint는 높이만 빌려 쓴다 — 점의 각도 순서는 인원수와 맞지 않는다.
+        /// </summary>
         public static Vector3 SpawnPositionFor(IReadOnlyList<Vector3> slots, int index, int total)
         {
-            return slots.Count > 0
-                ? slots[index % slots.Count]
-                : KnockbackSpawn.Position(index, System.Math.Max(1, total), FallbackRingRadius);
+            var seat = LOP.TriGrab.TriGrabFormation.SeatPoint(index, System.Math.Max(1, total));
+            var dir = new Vector2(seat.X, seat.Y).normalized;
+            float y = slots.Count > 0 ? slots[index % slots.Count].y : 0f;
+            return new Vector3(dir.x * FallbackRingRadius, y, dir.y * FallbackRingRadius);
         }
 
         public void Initialize()

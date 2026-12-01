@@ -53,7 +53,8 @@ namespace LOP
                 c.Resolve<ObstacleField>(),
                 c.Resolve<CatchTargetField>(),
                 c.Resolve<StormHazardField>(),
-                c.Resolve<StormHazardSystem>()), Lifetime.Singleton);
+                c.Resolve<StormHazardSystem>(),
+                lasers: c.Resolve<LaserField>()), Lifetime.Singleton);
 
             builder.Register<ICharacterCreator, SkydivePlayerCreator>(Lifetime.Singleton);
             builder.Register<IGameRuleSystem, SkydiveRuleSystem>(Lifetime.Singleton);

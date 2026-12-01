@@ -441,7 +441,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void Broadcast_SendsCardsEveryTwoTicksDuringLive()
+        public void Broadcast_NeverSendsCardPositions()
         {
             var f = BuildRule(0, "u1");
             var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
@@ -457,24 +457,19 @@ namespace LOP.Tests
                 broadcast.Tick(t, 0.02f);
             }
             Assert.AreEqual(LOP.TriGrab.TriGrabPhase.Live, f.Match.State.Phase);
-            foreach (var (m, _) in session.Sent) Assert.IsNotInstanceOf<TriGrabCardsToC>(m, "Live 전엔 카드 자리를 안 보낸다");
             var stateMsg = session.Sent.Find(x => x.msg is TriGrabRingStateToC);
+            Assert.IsNotNull(stateMsg.msg, "상태는 간다(양성 대조)");
             Assert.IsTrue(stateMsg.reliable, "상태는 신뢰 전송");
+            var ring = (TriGrabRingStateToC)stateMsg.msg;
+            Assert.Greater(ring.Cards.Count, 0, "Prep부터 카드가 상태에 실려 있다");
+            Assert.Greater(ring.SeatCount, 0);
 
-            session.Sent.Clear();
-            long start = t;
-            for (; t < start + 10; t++)
+            for (long end = t + 20; t < end; t++)
             {
                 matchSystem.Tick(t, 0.02f);
                 broadcast.Tick(t, 0.02f);
             }
-            var cards = session.Sent.FindAll(x => x.msg is TriGrabCardsToC);
-            Assert.AreEqual(5, cards.Count, "10틱 동안 짝수 틱마다");
-            foreach (var (m, reliable) in cards)
-            {
-                Assert.IsFalse(reliable, "카드 자리는 비신뢰");
-                Assert.AreEqual(0, ((TriGrabCardsToC)m).Tick % 2);
-            }
+            foreach (var (m, _) in session.Sent) Assert.IsNotInstanceOf<TriGrabCardsToC>(m, "카드 자리는 보내지 않는다");
         }
 
         // ---- 봇 ----

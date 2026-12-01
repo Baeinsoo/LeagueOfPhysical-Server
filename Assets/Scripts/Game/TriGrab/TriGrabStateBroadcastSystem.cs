@@ -7,7 +7,7 @@ namespace LOP
     /// 상태(<c>TriGrabRingStateToC</c>)는 판본이 바뀔 때 모든 세션에 신뢰 전송으로 한 번씩 보낸다 — 연출 사건(fx)은 틱마다
     /// 비워지므로 판엔진이 굴러간 바로 이 틱에 만들어 보내야 한 번씩만 나간다.
     /// 끊긴 세션은 받은 목록에서 지워 두어, 다시 연결되면 지금 상태를 한 번 더 받는다(DodgeStateBroadcastSystem과 같다).
-    /// 카드 자리(<c>TriGrabCardsToC</c>)는 Live 중 짝수 틱마다 비신뢰로 보낸다(Resolved·Prep엔 카드가 안 움직인다).
+    /// 카드 자리는 보내지 않는다 — 클라가 상태의 대형 값(돌기 시작 틱·속도)으로 식을 계산한다.
     /// </summary>
     public sealed class TriGrabStateBroadcastSystem : GameFramework.Runner.ITickSystem
     {
@@ -32,9 +32,7 @@ namespace LOP
                 receivedSessionIds.Clear();
             }
 
-            bool sendCards = state.Phase == LOP.TriGrab.TriGrabPhase.Live && tick % 2 == 0;
             TriGrabRingStateToC stateMessage = null;
-            TriGrabCardsToC cardsMessage = null;
             foreach (var session in sessionManager.GetAllSessions())
             {
                 if (session.isConnected == false)
@@ -47,11 +45,6 @@ namespace LOP
                     stateMessage ??= LOP.TriGrab.TriGrabWire.ToWire(match, tick);
                     session.Send(stateMessage);
                     receivedSessionIds.Add(session.sessionId);
-                }
-                if (sendCards)
-                {
-                    cardsMessage ??= LOP.TriGrab.TriGrabWire.CardsToWire(state, tick);
-                    session.Send(cardsMessage, false);
                 }
             }
         }

@@ -200,7 +200,7 @@ namespace LOP.Tests
             var f = BuildRule(0, "u1");
             foreach (var c in f.Creator.Created)
             {
-                Assert.AreEqual(7.8f, new Vector2(c.position.x, c.position.z).magnitude, 0.01f);
+                Assert.AreEqual(TriGrabRuleSystem.SpawnRingRadius, new Vector2(c.position.x, c.position.z).magnitude, 0.01f);
             }
         }
 

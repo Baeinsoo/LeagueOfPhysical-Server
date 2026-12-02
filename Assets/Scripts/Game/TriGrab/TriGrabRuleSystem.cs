@@ -11,7 +11,8 @@ namespace LOP
     public class TriGrabRuleSystem : IGameRuleSystem, ISettledResults
     {
         private const string BodyCharacterCode = "character_001";
-        private const float FallbackRingRadius = 7.8f;
+        /// <summary>둘레길 한가운데.</summary>
+        public const float SpawnRingRadius = (LOP.TriGrab.TriGrabConfig.LaneMin + LOP.TriGrab.TriGrabConfig.LaneMax) * 0.5f;
 
         /// <summary>엔진 상한(MatchCapTicks)에 카운트다운·여운을 더한 안전 상한. 러너가 이 시간이 지나면 강제로 끝낸다.</summary>
         public const long MatchDurationPaddingTicks = 500;
@@ -35,7 +36,7 @@ namespace LOP
         }
 
         /// <summary>
-        /// i번째가 설 자리. 각도는 대형의 i번째 자리와 같고(그래야 카드 구역이 사람 앞에 놓인다), 반지름은 7.8 m 고리.
+        /// i번째가 설 자리. 각도는 대형의 i번째 자리와 같고(그래야 카드 구역이 사람 앞에 놓인다), 반지름은 둘레길 한가운데 고리.
         /// 맵 SpawnPoint는 높이만 빌려 쓴다 — 점의 각도 순서는 인원수와 맞지 않는다.
         /// </summary>
         public static Vector3 SpawnPositionFor(IReadOnlyList<Vector3> slots, int index, int total)
@@ -43,12 +44,16 @@ namespace LOP
             var seat = LOP.TriGrab.TriGrabFormation.SeatPoint(index, System.Math.Max(1, total));
             var dir = new Vector2(seat.X, seat.Y).normalized;
             float y = slots.Count > 0 ? slots[index % slots.Count].y : 0f;
-            return new Vector3(dir.x * FallbackRingRadius, y, dir.y * FallbackRingRadius);
+            return new Vector3(dir.x * SpawnRingRadius, y, dir.y * SpawnRingRadius);
         }
 
         public void Initialize()
         {
             entityIdToUserId.Clear();
+            if (!LOP.TriGrab.TriGrabArenaFit.Apply())
+            {
+                Debug.LogWarning("[TriGrab] 맵이 안 올라와 바깥 벽을 V32 크기로 못 옮겼다");
+            }
             var slots = SpawnPlacement.Arrange(
                 Object.FindObjectsByType<SpawnPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None));
             if (slots.Count == 0)

@@ -34,7 +34,7 @@ namespace LOP.Tests
                 double actual = Math.Atan2(p.z, p.x);
                 double diff = Math.Abs(Math.IEEERemainder(actual - expected, 2.0 * Math.PI));
                 Assert.Less(diff, 1e-3, $"n={n} 자리 {i}");
-                Assert.AreEqual(7.8f, new Vector2(p.x, p.z).magnitude, 1e-3f, "고리 반지름");
+                Assert.AreEqual(TriGrabRuleSystem.SpawnRingRadius, new Vector2(p.x, p.z).magnitude, 1e-3f, "고리 반지름");
             }
         }
 

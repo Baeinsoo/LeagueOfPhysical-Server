@@ -190,17 +190,22 @@ namespace LOP.Tests
             foreach (var c in f.Creator.Created) if (MountedArcheryBots.IsBot(c.userId)) bots++;
             Assert.AreEqual(3, bots);
             Assert.AreEqual("u1", f.Creator.Created[0].userId, "사람이 먼저");
-            Assert.AreEqual(f.Creator.Created[0].entityId, f.Match.State.PlayerOrder[0], "등록 순서 = 스폰 순서");
+            CollectionAssert.AreEquivalent(f.Creator.Created.ConvertAll(c => c.entityId), f.Match.State.PlayerOrder, "모두 자리에 등록");
             Assert.Greater(f.Match.State.Version, 0, "서 있는 모습을 판 시작 전에 보낸다");
         }
 
         [Test]
-        public void 스폰_자리는_맵_자리가_없으면_반지름_7점8_고리다()
+        public void 스폰_자리는_섞인_자리_순서의_트랙_길_가운데다()
         {
             var f = BuildRule(0, "u1");
+            int n = f.Match.State.PlayerOrder.Count;
             foreach (var c in f.Creator.Created)
             {
-                Assert.AreEqual(TriGrabRuleSystem.SpawnRingRadius, new Vector2(c.position.x, c.position.z).magnitude, 0.01f);
+                int seat = f.Match.State.PlayerOrder.IndexOf(c.entityId);
+                var want = LOP.TriGrab.TriGrabFormation.SeatPoint(seat, n);
+                Assert.AreEqual(want.X, c.position.x, 1e-3f);
+                Assert.AreEqual(want.Y, c.position.z, 1e-3f);
+                Assert.AreEqual(LOP.TriGrab.TriGrabTrack.Seat, LOP.TriGrab.TriGrabTrack.SpineDistance(new System.Numerics.Vector2(c.position.x, c.position.z)), 1e-3f);
             }
         }
 

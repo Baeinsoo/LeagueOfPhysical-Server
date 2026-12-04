@@ -315,6 +315,53 @@ namespace LOP.Tests
             Assert.AreEqual(8, f.Clock.OverSinceTick);
         }
 
+        // 클라가 잠깐 멈추면 쓸기 입력이 서버에 늦게 닿아 그 틱이 이미 지나 있다(InputBufferSystem.PruneBefore가 버림).
+        // 클라는 그 쓸기를 이미 그려 놓았으므로 버리면 깬 벽돌이 되돌아온다. 짧게 늦은 쓸기는 쓴 틱 그대로 받아 준다.
+        [Test]
+        public void MatchSystem_LateFire_WithinWindow_AppliedAtItsOwnTick()
+        {
+            var f = BuildRule(0, "u1");
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
+            var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
+            system.Tick(0, 0.02f);
+
+            var p = f.Match.Players[0];
+            var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
+            int answer = p.Current.Answer;
+            int wrong = (p.Queue[1].Answer + 1) % 4;
+            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(12, new InputCommand { Fire = true, AimYaw = answer * 90f }));
+            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(13, new InputCommand { Fire = false }));
+            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(14, new InputCommand { Fire = true, AimYaw = wrong * 90f }));
+            buffer.LastSeenTick = 20;
+            buffer.Current = null;
+            system.Tick(20, 0.02f);
+
+            Assert.AreEqual(1, p.Idx, "늦은 맞는 쓸기가 들어갔다");
+            Assert.AreEqual(1, p.Miss, "늦은 틀린 쓸기도 들어갔다");
+            Assert.AreEqual(14 + BrickConfig.StunTicks, p.StunUntilTick, "기절은 쓴 틱(14)부터 센다 - 클라 예측과 같다");
+            Assert.AreEqual(14, p.LastTick);
+            Assert.AreEqual(20, p.InputTick, "서버가 본 입력 틱을 상태에 싣는다");
+        }
+
+        [Test]
+        public void MatchSystem_LateFire_BeyondWindow_Ignored()
+        {
+            var f = BuildRule(0, "u1");
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
+            var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
+            system.Tick(0, 0.02f);
+
+            var p = f.Match.Players[0];
+            var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
+            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(
+                40 - BrickConfig.LateSwipeTicks - 1, new InputCommand { Fire = true, AimYaw = p.Current.Answer * 90f }));
+            buffer.LastSeenTick = 39;
+            system.Tick(40, 0.02f);
+
+            Assert.AreEqual(0, p.Idx, "너무 늦은 쓸기는 버린다");
+            Assert.AreEqual(39, p.InputTick, "버렸어도 본 것이다 - 클라가 예측을 거둔다");
+        }
+
         [Test]
         public void 나간_사람은_판_엔진에서_비활성이고_봇은_늘_활성()
         {

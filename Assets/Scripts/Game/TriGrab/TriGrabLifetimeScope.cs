@@ -31,10 +31,40 @@ namespace LOP
         /// </summary>
         public static void RegisterGame(IContainerBuilder builder, LOPRunner runner)
         {
+            //  두 판 세트를 모두 등록하고 맵 id로 하나만 쓴다 — 안 고른 쪽은 만들어지지도 틱에 물리지도 않는다.
+            RegisterRing(builder);
+            RegisterBrick(builder);
+            builder.Register<IGameRuleSystem>(c => IsBrickWall(c.Resolve<IRoomDataStore>())
+                ? (IGameRuleSystem)c.Resolve<BrickWallRuleSystem>()
+                : c.Resolve<TriGrabRuleSystem>(), Lifetime.Singleton);
+
+            // 시스템이 러너를 직접 잡으면 순환이 생겨 빌드 콜백에서 붙인다(DodgeLifetimeScope와 같다).
+            builder.RegisterBuildCallback(container =>
+            {
+                if (IsBrickWall(container.Resolve<IRoomDataStore>()))
+                {
+                    runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<BrickWallBotSystem>());
+                    runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<BrickWallMoveGateSystem>());
+                    runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<BrickWallMatchSystem>());
+                    runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<BrickWallStateBroadcastSystem>());
+                    return;
+                }
+                //  봇 입력은 사람 입력이 처리되기 전(Begin)에 이번 틱 번호로 넣어야 같은 틱에 쓰인다.
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<TriGrabBotSystem>());
+                //  이동 막기는 봇 입력이 들어간 뒤, 입력 확정(ServerInputSystem)보다 앞이어야 이번 틱에 먹는다.
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<TriGrabMoveGateSystem>());
+                //  순서가 뜻이다: 판 진행 → 방송.
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<TriGrabMatchSystem>());
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<TriGrabStateBroadcastSystem>());
+            });
+        }
+
+        private static void RegisterRing(IContainerBuilder builder)
+        {
             builder.Register(c => new LOP.TriGrab.TriGrabMatch(unchecked((int)c.Resolve<IMatchSeed>().Value)), Lifetime.Singleton);
             builder.Register<TriGrabRunClock>(Lifetime.Singleton);
             builder.Register(c => new TriGrabBotFill(TriGrabTestBots.ReadFillTo, LOP.TriGrab.TriGrabConfig.MinPlayersWithBots), Lifetime.Singleton);
-            builder.Register<IGameRuleSystem, TriGrabRuleSystem>(Lifetime.Singleton);
+            builder.Register<TriGrabRuleSystem>(Lifetime.Singleton);
 
             builder.Register<TriGrabMatchSystem>(Lifetime.Singleton);
             builder.Register(c => new TriGrabMoveGateSystem(
@@ -47,18 +77,34 @@ namespace LOP
                 c.Resolve<InputBufferSystem>(),
                 c.Resolve<IMatchSeed>(),
                 MountedArcheryBots.IsBot), Lifetime.Singleton);
+        }
 
-            // 시스템이 러너를 직접 잡으면 순환이 생겨 빌드 콜백에서 붙인다(DodgeLifetimeScope와 같다).
-            builder.RegisterBuildCallback(container =>
-            {
-                //  봇 입력은 사람 입력이 처리되기 전(Begin)에 이번 틱 번호로 넣어야 같은 틱에 쓰인다.
-                runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<TriGrabBotSystem>());
-                //  이동 막기는 봇 입력이 들어간 뒤, 입력 확정(ServerInputSystem)보다 앞이어야 이번 틱에 먹는다.
-                runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<TriGrabMoveGateSystem>());
-                //  순서가 뜻이다: 판 진행 → 방송.
-                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<TriGrabMatchSystem>());
-                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<TriGrabStateBroadcastSystem>());
-            });
+        private static void RegisterBrick(IContainerBuilder builder)
+        {
+            builder.Register(c => new LOP.TriGrab.Brick.BrickMatch(unchecked((uint)c.Resolve<IMatchSeed>().Value)), Lifetime.Singleton);
+            builder.Register<BrickWallRunClock>(Lifetime.Singleton);
+            builder.Register(c => new BrickWallRuleSystem(
+                c.Resolve<IRoomDataStore>(),
+                c.Resolve<EntitySpawner>(),
+                c.Resolve<LOP.TriGrab.Brick.BrickMatch>(),
+                c.Resolve<BrickWallRunClock>(),
+                new TriGrabBotFill(TriGrabTestBots.ReadFillTo, LOP.TriGrab.Brick.BrickConfig.MinPlayersWithBots)), Lifetime.Singleton);
+            builder.Register<BrickWallMatchSystem>(Lifetime.Singleton);
+            builder.Register<BrickWallMoveGateSystem>(Lifetime.Singleton);
+            builder.Register<BrickWallStateBroadcastSystem>(Lifetime.Singleton);
+            builder.Register(c => new BrickWallBotSystem(
+                c.Resolve<GameFramework.World.EntityRegistry>(),
+                c.Resolve<LOP.TriGrab.Brick.BrickMatch>(),
+                c.Resolve<InputBufferSystem>(),
+                c.Resolve<IMatchSeed>(),
+                MountedArcheryBots.IsBot), Lifetime.Singleton);
+        }
+
+        private static bool IsBrickWall(IRoomDataStore roomDataStore)
+        {
+            var rounds = roomDataStore.match?.rounds;
+            if (rounds == null || rounds.Length == 0) return false;
+            return rounds[MatchSceneResolver.CurrentRoundIndex(rounds.Length)].mapId == BrickWallSeats.BrickWallMapId;
         }
     }
 }

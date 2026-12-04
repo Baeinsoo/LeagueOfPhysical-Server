@@ -1,0 +1,51 @@
+using LOP.TriGrab.Brick;
+
+namespace LOP
+{
+    /// <summary>
+    /// 벽 허물기 판 진행(서버 End 페이즈). 시작 틱이 되면 판을 열고, 이번 틱에 쏘기 입력(Fire)이 있는 몸마다
+    /// 쓸기를 적용하고, 판 엔진을 한 틱 굴린다. 입력의 AimYaw(방향*90도)가 쓸기 방향이다.
+    /// </summary>
+    public sealed class BrickWallMatchSystem : GameFramework.Runner.ITickSystem
+    {
+        private readonly BrickMatch match;
+        private readonly GameFramework.World.EntityRegistry registry;
+        private readonly GameFramework.World.IWorld world;
+        private readonly BrickWallRunClock clock;
+        private bool started;
+
+        public BrickWallMatchSystem(BrickMatch match, GameFramework.World.EntityRegistry registry,
+                                    GameFramework.World.IWorld world, BrickWallRunClock clock)
+        {
+            this.match = match;
+            this.registry = registry;
+            this.world = world;
+            this.clock = clock;
+        }
+
+        public void Tick(long tick, float deltaTime)
+        {
+            clock.LastTick = tick;
+            if (!started)
+            {
+                if (tick < world.GameplayStartTick) return;
+                started = true;
+                match.Start(tick);
+            }
+
+            foreach (var player in match.Players)
+            {
+                if (registry.TryGet(player.EntityId, out var entity) == false) continue;
+                var input = entity.Get<InputBuffer>()?.Current;
+                if (input == null || input.Fire == false) continue;
+                match.TrySwipe(player.EntityId, BrickWallSeats.DirFromYaw(input.AimYaw), tick);
+            }
+
+            match.Tick(tick);
+            if (clock.OverSinceTick < 0 && match.Phase == BrickPhase.Over)
+            {
+                clock.OverSinceTick = tick;
+            }
+        }
+    }
+}

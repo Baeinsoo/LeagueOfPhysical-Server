@@ -1,0 +1,379 @@
+using System.Collections.Generic;
+using System.Reflection;
+using LOP.Event.Entity;
+using LOP.TriGrab.Brick;
+using MessagePipe;
+using NUnit.Framework;
+using UnityEngine;
+using VContainer;
+
+namespace LOP.Tests
+{
+    /// <summary>벽 허물기 서버 — 맵 24 배선(맵 23은 그대로), 자리, 방향 변환, 룰(봇 채우기·끝·등수), 판 진행·방송·봇.</summary>
+    public class BrickWallServerTests
+    {
+        private sealed class FakePublisher<T> : IPublisher<T> { public void Publish(T message) { } }
+
+        private sealed class FakeRoomDataStore : IRoomDataStore
+        {
+            public Room room { get; set; }
+            public Match match { get; set; }
+            public MatchOutcome outcome { get; set; }
+            public IReadOnlyDictionary<string, PlayerLookDto> looks { get; set; }
+            public void Clear() { }
+        }
+
+        private sealed class Seed : IMatchSeed { public ulong Value => 7UL; }
+
+        private sealed class FakeWorld : GameFramework.World.WorldBase
+        {
+            public FakeWorld(GameFramework.World.EntityRegistry registry, GameFramework.World.WorldEventBuffer buffer)
+                : base(registry, buffer) { }
+        }
+
+        private sealed class FakeCreator : ICharacterCreator
+        {
+            private readonly GameFramework.World.EntityRegistry registry;
+            public readonly List<CharacterCreationData> Created = new List<CharacterCreationData>();
+            public FakeCreator(GameFramework.World.EntityRegistry registry) { this.registry = registry; }
+            public void Create(CharacterCreationData data)
+            {
+                Created.Add(data);
+                var e = new GameFramework.World.Entity(data.entityId);
+                e.Add(new GameFramework.World.Transform { Position = new System.Numerics.Vector3(data.position.x, 0, data.position.z) });
+                e.Add(new GameFramework.World.Ownership(data.userId));
+                e.Add(new InputBuffer());
+                registry.Add(e);
+            }
+        }
+
+        private sealed class FakeSession : GameFramework.ISession
+        {
+            public string sessionId { get; set; } = "s1";
+            public string userId { get; set; }
+            public bool isConnected { get; set; } = true;
+            public readonly List<GameFramework.IMessage> Sent = new List<GameFramework.IMessage>();
+            public void Send<T>(T message, bool reliable = true) where T : GameFramework.IMessage => Sent.Add(message);
+            public GameFramework.IMessage Receive() => null;
+            public void Dispose() { }
+        }
+
+        private sealed class FakeSessions : GameFramework.ISessionManager
+        {
+            public readonly List<GameFramework.ISession> All = new List<GameFramework.ISession>();
+            public IReadOnlyCollection<GameFramework.ISession> GetAllSessions() => All;
+            public void AddSession(GameFramework.ISession session) => All.Add(session);
+            public void RemoveSession(GameFramework.ISession session) => All.Remove(session);
+            public GameFramework.ISession GetSessionById(string sessionId) => throw new System.NotImplementedException();
+            public GameFramework.ISession GetSessionByUserId(string userId) => throw new System.NotImplementedException();
+            public T GetSessionById<T>(string sessionId) where T : GameFramework.ISession => throw new System.NotImplementedException();
+            public T GetSessionByUserId<T>(string userId) where T : GameFramework.ISession => throw new System.NotImplementedException();
+            public bool TryGetSessionById(string sessionId, out GameFramework.ISession session) => throw new System.NotImplementedException();
+            public bool TryGetSessionByUserId<T>(string userId, out T session) where T : GameFramework.ISession => throw new System.NotImplementedException();
+            public void RemoveSessionById(string sessionId) => throw new System.NotImplementedException();
+            public void RemoveSessionByUserId(string userId) => throw new System.NotImplementedException();
+        }
+
+        private readonly List<GameObject> spawned = new List<GameObject>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var go in spawned) if (go != null) Object.DestroyImmediate(go);
+            spawned.Clear();
+        }
+
+        private sealed class Fixture
+        {
+            public GameFramework.World.EntityRegistry Registry = new GameFramework.World.EntityRegistry();
+            public FakeCreator Creator;
+            public BrickMatch Match = new BrickMatch(1);
+            public BrickWallRunClock Clock = new BrickWallRunClock();
+            public BrickWallRuleSystem Rule;
+        }
+
+        private static Fixture BuildRule(int fillSwitch, params string[] humans)
+        {
+            var f = new Fixture();
+            f.Creator = new FakeCreator(f.Registry);
+            var spawner = new EntitySpawner(null, f.Registry, f.Creator, null, null,
+                new FakePublisher<EntityCreated>(), new FakePublisher<EntityDestroyed>());
+            var store = new FakeRoomDataStore { match = new Match { playerList = humans } };
+            f.Rule = new BrickWallRuleSystem(store, spawner, f.Match, f.Clock,
+                new TriGrabBotFill(() => fillSwitch, BrickConfig.MinPlayersWithBots));
+            f.Rule.Initialize();
+            return f;
+        }
+
+        private System.Collections.IList PhaseList(LOPRunner runner, System.Type phase)
+        {
+            var systems = (System.Collections.IDictionary)typeof(GameFramework.Runner.RunnerBase)
+                .GetField("_tickSystems", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(runner);
+            return (System.Collections.IList)systems[phase];
+        }
+
+        private IObjectResolver BuildScope(int mapId, out LOPRunner runner)
+        {
+            var go = new GameObject("brick-scope-test");
+            spawned.Add(go);
+            runner = go.AddComponent<LOPRunner>();
+            var registry = new GameFramework.World.EntityRegistry();
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance(registry);
+            builder.Register<GameFramework.World.WorldEventBuffer>(Lifetime.Singleton);
+            builder.RegisterInstance<IRoomDataStore>(new FakeRoomDataStore
+            {
+                match = new Match
+                {
+                    playerList = new[] { "a" },
+                    rounds = new[] { new MatchRound { index = 0, gameModeId = 14, mapId = mapId } },
+                },
+            });
+            builder.RegisterInstance<IMatchSeed>(new Seed());
+            builder.RegisterInstance<GameFramework.ISessionManager>(new FakeSessions());
+            builder.Register<GameFramework.World.IWorld>(
+                c => new FakeWorld(c.Resolve<GameFramework.World.EntityRegistry>(), c.Resolve<GameFramework.World.WorldEventBuffer>()),
+                Lifetime.Singleton);
+            builder.RegisterInstance<ICharacterCreator>(new FakeCreator(registry));
+            builder.RegisterInstance(new EntitySpawner(null, registry, new FakeCreator(registry), null, null,
+                new FakePublisher<EntityCreated>(), new FakePublisher<EntityDestroyed>()));
+            builder.Register<InputBufferSystem>(Lifetime.Singleton);
+            builder.RegisterInstance(new PlayerPresence());
+            TriGrabLifetimeScope.RegisterGame(builder, runner);
+            return builder.Build();
+        }
+
+        // ---- 스코프 배선 ----
+
+        [Test]
+        public void MapId24_RegistersBrickSet_NotRing()
+        {
+            var container = BuildScope(BrickWallSeats.BrickWallMapId, out var runner);
+            Assert.IsInstanceOf<BrickWallRuleSystem>(container.Resolve<IGameRuleSystem>());
+            var begin = PhaseList(runner, typeof(LOP.Event.LOPRunner.Update.Begin));
+            var end = PhaseList(runner, typeof(LOP.Event.LOPRunner.Update.End));
+            Assert.Contains(container.Resolve<BrickWallBotSystem>(), begin);
+            Assert.Contains(container.Resolve<BrickWallMoveGateSystem>(), begin);
+            Assert.Less(begin.IndexOf(container.Resolve<BrickWallBotSystem>()), begin.IndexOf(container.Resolve<BrickWallMoveGateSystem>()));
+            Assert.Contains(container.Resolve<BrickWallMatchSystem>(), end);
+            Assert.Contains(container.Resolve<BrickWallStateBroadcastSystem>(), end);
+            Assert.Less(end.IndexOf(container.Resolve<BrickWallMatchSystem>()), end.IndexOf(container.Resolve<BrickWallStateBroadcastSystem>()));
+            Assert.AreEqual(0, CountOfRing(begin) + CountOfRing(end), "원판 세트는 틱에 안 물린다");
+        }
+
+        private static int CountOfRing(System.Collections.IList list)
+        {
+            int n = 0;
+            foreach (var s in list)
+                if (s is TriGrabBotSystem || s is TriGrabMoveGateSystem || s is TriGrabMatchSystem || s is TriGrabStateBroadcastSystem) n++;
+            return n;
+        }
+
+        [Test]
+        public void MapId23_RegistersRingSet_NotBrick()
+        {
+            var container = BuildScope(23, out var runner);
+            Assert.IsInstanceOf<TriGrabRuleSystem>(container.Resolve<IGameRuleSystem>());
+            var begin = PhaseList(runner, typeof(LOP.Event.LOPRunner.Update.Begin));
+            var end = PhaseList(runner, typeof(LOP.Event.LOPRunner.Update.End));
+            Assert.Contains(container.Resolve<TriGrabBotSystem>(), begin);
+            Assert.Contains(container.Resolve<TriGrabMatchSystem>(), end);
+            foreach (var s in begin) Assert.IsNotInstanceOf<BrickWallBotSystem>(s);
+            foreach (var s in begin) Assert.IsNotInstanceOf<BrickWallMoveGateSystem>(s);
+            foreach (var s in end) Assert.IsNotInstanceOf<BrickWallMatchSystem>(s);
+            foreach (var s in end) Assert.IsNotInstanceOf<BrickWallStateBroadcastSystem>(s);
+        }
+
+        // ---- 방향·자리 ----
+
+        [TestCase(0f, 0)]
+        [TestCase(90f, 1)]
+        [TestCase(180f, 2)]
+        [TestCase(270f, 3)]
+        [TestCase(-90f, 3)]
+        [TestCase(359.6f, 0)]
+        public void DirFromYaw_RoundsToFourDirections(float yaw, int expected) =>
+            Assert.AreEqual(expected, BrickWallSeats.DirFromYaw(yaw));
+
+        [Test]
+        public void Seats_FacingTower()
+        {
+            for (int n = 2; n <= 8; n++)
+            {
+                for (int seat = 0; seat < n; seat++)
+                {
+                    var tower = BrickWallSeats.TowerPos(seat, n);
+                    var body = BrickWallSeats.BodyPos(seat, n);
+                    float rt = Mathf.Max(3.0f, n * 0.52f);
+                    Assert.AreEqual(rt, new Vector2(tower.x, tower.z).magnitude, 1e-3f);
+                    Assert.AreEqual(1.05f, Vector3.Distance(tower, body), 1e-3f, "몸은 탑 바깥 1.05 m");
+                    Assert.Greater(new Vector2(body.x, body.z).magnitude, rt);
+                    var yaw = BrickWallSeats.BodyYaw(seat, n);
+                    var forward = new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0, Mathf.Cos(yaw * Mathf.Deg2Rad));
+                    Assert.AreEqual(1f, Vector3.Dot(forward, (tower - body).normalized), 1e-3f, "탑을 본다");
+                }
+            }
+            var first = BrickWallSeats.TowerPos(0, 4);
+            Assert.AreEqual(0f, first.x, 1e-4f);
+            Assert.Greater(first.z, 0f, "자리 0은 +z");
+        }
+
+        // ---- 룰 ----
+
+        [Test]
+        public void Rule_BotFillTo4()
+        {
+            var f = BuildRule(0, "u1");
+            Assert.AreEqual(4, f.Creator.Created.Count);
+            Assert.AreEqual(4, f.Match.Players.Count);
+            int bots = 0;
+            foreach (var c in f.Creator.Created) if (MountedArcheryBots.IsBot(c.userId)) bots++;
+            Assert.AreEqual(3, bots);
+            foreach (var c in f.Creator.Created)
+            {
+                var p = f.Match.Get(c.entityId);
+                Assert.IsNotNull(p);
+                var body = BrickWallSeats.BodyPos(p.Seat, 4);
+                Assert.AreEqual(body.x, c.position.x, 1e-3f);
+                Assert.AreEqual(body.z, c.position.z, 1e-3f);
+                Assert.AreEqual(BrickWallSeats.BodyYaw(p.Seat, 4), c.rotation.y, 1e-3f);
+            }
+            Assert.Greater(f.Match.Version, 0);
+        }
+
+        [Test]
+        public void MatchOver_AfterGrace()
+        {
+            long over = 1000;
+            Assert.IsFalse(BrickWallRuleSystem.MatchOver(-1, 5000));
+            Assert.IsFalse(BrickWallRuleSystem.MatchOver(over, over + BrickConfig.EndGraceTicks - 1));
+            Assert.IsTrue(BrickWallRuleSystem.MatchOver(over, over + BrickConfig.EndGraceTicks));
+            var f = BuildRule(0, "u1");
+            Assert.IsFalse(f.Rule.IsMatchOver);
+            f.Clock.OverSinceTick = 10; f.Clock.LastTick = 10 + BrickConfig.EndGraceTicks;
+            Assert.IsTrue(f.Rule.IsMatchOver);
+            Assert.Greater(f.Rule.MatchDurationTicks, BrickConfig.MatchCapTicks);
+        }
+
+        [Test]
+        public void Outcome_Placements()
+        {
+            var f = BuildRule(0, "u1", "u2");
+            f.Match.Start(0);
+            string winnerEntity = f.Creator.Created.Find(c => c.userId == "u2").entityId;
+            var winner = f.Match.Get(winnerEntity);
+            long tick = 10;
+            while (!winner.Done && tick < 100000)
+            {
+                var cell = winner.Current;
+                f.Match.TrySwipe(winnerEntity, cell.Junk ? 0 : cell.Answer, tick);
+                tick += 40;   // 기절(30틱)이 풀린 뒤에 다음 쓸기
+            }
+            Assert.IsTrue(winner.Done);
+            var outcome = f.Rule.ResolveOutcome();
+            Assert.AreEqual(4, outcome.placements.Count, "봇도 원판과 같은 방식으로 담긴다");
+            Assert.AreEqual(1, outcome.placements.Find(p => p.userId == "u2").placement);
+            Assert.Greater(outcome.placements.Find(p => p.userId == "u1").placement, 1);
+            Assert.IsFalse(outcome.practice);
+            Assert.IsTrue(BuildRule(0, "u1").Rule.ResolveOutcome().practice, "혼자 봇과 하면 연습");
+        }
+
+        [Test]
+        public void Practice_WhenFewerThanTwoHumans()
+        {
+            Assert.IsTrue(BrickWallRuleSystem.IsPractice(1));
+            Assert.IsFalse(BrickWallRuleSystem.IsPractice(2));
+        }
+
+        // ---- 판 진행 · 이동 막기 · 방송 · 봇 ----
+
+        [Test]
+        public void MatchSystem_OpensAtStart_AppliesFireAsSwipe_EndsWhenAllDone()
+        {
+            var f = BuildRule(0, "u1");
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 5 };
+            var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
+            system.Tick(4, 0.02f);
+            Assert.AreEqual(BrickPhase.Waiting, f.Match.Phase, "시작 틱 전엔 안 열린다");
+            system.Tick(5, 0.02f);
+            Assert.AreEqual(BrickPhase.Live, f.Match.Phase);
+
+            var p = f.Match.Players[0];
+            var entity = f.Registry.Get(p.EntityId);
+            int answer = p.Current.Answer;
+            entity.Get<InputBuffer>().Current = new InputCommand { Fire = true, AimYaw = answer * 90f };
+            system.Tick(6, 0.02f);
+            Assert.AreEqual(1, p.Idx, "맞는 방향 쓸기는 한 칸 나아간다");
+            entity.Get<InputBuffer>().Current = new InputCommand { Fire = false, AimYaw = 0f };
+            int idx = p.Idx;
+            system.Tick(7, 0.02f);
+            Assert.AreEqual(idx, p.Idx, "Fire 없으면 안 쓴다");
+
+            foreach (var q in f.Match.Players) { q.Idx = q.Queue.Count; q.DoneTick = 8; }
+            system.Tick(8, 0.02f);
+            Assert.AreEqual(BrickPhase.Over, f.Match.Phase);
+            Assert.AreEqual(8, f.Clock.OverSinceTick);
+        }
+
+        [Test]
+        public void MoveGate_ZeroesMoveKeepsFire()
+        {
+            var f = BuildRule(0, "u1");
+            var gate = new BrickWallMoveGateSystem(f.Registry, f.Match);
+            var buffer = f.Registry.Get(f.Match.Players[0].EntityId).Get<InputBuffer>();
+            buffer.Commands[3] = new InputCommand { Horizontal = 1f, Vertical = -1f, Fire = true, AimYaw = 90f, SequenceNumber = 9 };
+            gate.Tick(3, 0.02f);
+            var c = buffer.Commands[3];
+            Assert.AreEqual(0f, c.Horizontal); Assert.AreEqual(0f, c.Vertical);
+            Assert.IsTrue(c.Fire); Assert.AreEqual(90f, c.AimYaw); Assert.AreEqual(9, c.SequenceNumber);
+        }
+
+        [Test]
+        public void Broadcast_OncePerVersion_ReconnectedGetsAgain()
+        {
+            var match = new BrickMatch(1);
+            var s = new FakeSession();
+            var sessions = new FakeSessions(); sessions.All.Add(s);
+            var system = new BrickWallStateBroadcastSystem(match, sessions);
+            int States() { int n = 0; foreach (var m in s.Sent) if (m is BrickWallStateToC) n++; return n; }
+
+            system.Tick(1, 0.02f);
+            Assert.AreEqual(0, States(), "판본 0은 안 보낸다");
+            match.AddPlayer("e1");
+            system.Tick(2, 0.02f); system.Tick(3, 0.02f);
+            Assert.AreEqual(1, States());
+            match.AddPlayer("e2");
+            system.Tick(4, 0.02f);
+            Assert.AreEqual(2, States());
+            s.isConnected = false; system.Tick(5, 0.02f);
+            s.isConnected = true; system.Tick(6, 0.02f);
+            Assert.AreEqual(3, States(), "끊겼다 돌아오면 같은 판본도 다시");
+        }
+
+        [Test]
+        public void BotSystem_EventuallySwipesCorrectlyMostly_AndOnlyBots()
+        {
+            var f = BuildRule(0, "u1");
+            f.Match.Start(0);
+            var system = new BrickWallBotSystem(f.Registry, f.Match, new InputBufferSystem(), new Seed(), MountedArcheryBots.IsBot);
+            var match = new BrickWallMatchSystem(f.Match, f.Registry, new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 }, f.Clock);
+            for (long t = 1; t <= 400; t++)
+            {
+                system.Tick(t, 0.02f);
+                foreach (var pl in f.Match.Players)
+                {
+                    var b = f.Registry.Get(pl.EntityId).Get<InputBuffer>();
+                    if (b.Commands.TryGetValue(t, out var cmd)) b.Current = cmd;
+                }
+                match.Tick(t, 0.02f);
+            }
+            var human = f.Creator.Created.Find(c => c.userId == "u1").entityId;
+            Assert.AreEqual(0, f.Match.Get(human).Idx, "사람 몸엔 입력을 안 넣는다");
+            foreach (var c in f.Creator.Created)
+            {
+                if (c.entityId == human) continue;
+                Assert.Greater(f.Match.Get(c.entityId).Idx, 5, "봇은 8초 동안 여러 칸을 쓴다");
+            }
+        }
+    }
+}

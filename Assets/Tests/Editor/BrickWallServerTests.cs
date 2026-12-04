@@ -316,6 +316,34 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 나간_사람은_판_엔진에서_비활성이고_봇은_늘_활성()
+        {
+            var f = BuildRule(0, "u1");
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
+            var presence = new PlayerPresence();
+            presence.Begin(new[] { "u1" });
+            presence.MarkJoined("u1");
+            presence.MarkMatchStarted();
+            var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock) { Presence = presence };
+            BrickPlayer human = null;
+            foreach (var p in f.Match.Players)
+                if (f.Registry.Get(p.EntityId).Get<GameFramework.World.Ownership>()?.OwnerId == "u1") human = p;
+            Assert.IsNotNull(human);
+
+            system.Tick(0, 0.02f);
+            Assert.IsTrue(human.Active, "양성 대조 - 들어와 있으면 활성");
+            presence.MarkLeft("u1");
+            system.Tick(1, 0.02f);
+            Assert.IsFalse(human.Active, "나가면 비활성");
+            int inactive = 0;
+            foreach (var p in f.Match.Players) if (!p.Active) inactive++;
+            Assert.AreEqual(1, inactive, "봇은 늘 활성");
+            presence.MarkJoined("u1");
+            system.Tick(2, 0.02f);
+            Assert.IsTrue(human.Active, "돌아오면 다시 활성");
+        }
+
+        [Test]
         public void MoveGate_ZeroesMoveKeepsFire()
         {
             var f = BuildRule(0, "u1");

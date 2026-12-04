@@ -14,6 +14,8 @@ namespace LOP
         private readonly BrickWallRunClock clock;
         private bool started;
 
+        [VContainer.Inject] public PlayerPresence Presence { get; set; }
+
         public BrickWallMatchSystem(BrickMatch match, GameFramework.World.EntityRegistry registry,
                                     GameFramework.World.IWorld world, BrickWallRunClock clock)
         {
@@ -36,6 +38,9 @@ namespace LOP
             foreach (var player in match.Players)
             {
                 if (registry.TryGet(player.EntityId, out var entity) == false) continue;
+                //  봇(명단 밖)은 IsAbsent가 늘 false라 늘 활성이다.
+                string userId = entity.Get<GameFramework.World.Ownership>()?.OwnerId;
+                match.SetActive(player.EntityId, Presence == null || userId == null || !Presence.IsAbsent(userId));
                 var input = entity.Get<InputBuffer>()?.Current;
                 if (input == null || input.Fire == false) continue;
                 match.TrySwipe(player.EntityId, BrickWallSeats.DirFromYaw(input.AimYaw), tick);

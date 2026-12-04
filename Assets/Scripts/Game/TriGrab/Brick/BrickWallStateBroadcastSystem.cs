@@ -13,6 +13,9 @@ namespace LOP
         private readonly GameFramework.ISessionManager sessionManager;
         private readonly HashSet<string> receivedSessionIds = new HashSet<string>();
         private int sentVersion;
+        private long lastSendTick = long.MinValue;
+        /// <summary>판이 진행 중이면 상태가 안 바뀌어도 이만큼(0.5초) 지나면 다시 보낸다 — 서버가 무시한 예측 쓸기를 클라가 버리게.</summary>
+        public const int ResendTicks = 25;
 
         public BrickWallStateBroadcastSystem(BrickMatch match, GameFramework.ISessionManager sessionManager)
         {
@@ -27,6 +30,12 @@ namespace LOP
             {
                 sentVersion = match.Version;
                 receivedSessionIds.Clear();
+                lastSendTick = tick;
+            }
+            else if (match.Phase == BrickPhase.Live && tick - lastSendTick >= ResendTicks)
+            {
+                receivedSessionIds.Clear();
+                lastSendTick = tick;
             }
 
             BrickWallStateToC stateMessage = null;

@@ -375,5 +375,63 @@ namespace LOP.Tests
                 Assert.Greater(f.Match.Get(c.entityId).Idx, 5, "봇은 8초 동안 여러 칸을 쓴다");
             }
         }
+
+        [Test]
+        public void Broadcast_LiveResendsEvery25Ticks_NotBefore_NotWhenNotLive()
+        {
+            var match = new BrickMatch(1);
+            match.AddPlayer("e1");
+            var s = new FakeSession();
+            var sessions = new FakeSessions(); sessions.All.Add(s);
+            var system = new BrickWallStateBroadcastSystem(match, sessions);
+            int States() { int n = 0; foreach (var m in s.Sent) if (m is BrickWallStateToC) n++; return n; }
+
+            system.Tick(100, 0.02f);
+            Assert.AreEqual(1, States());
+            system.Tick(100 + BrickWallStateBroadcastSystem.ResendTicks + 5, 0.02f);
+            Assert.AreEqual(1, States(), "판이 안 열렸으면 주기 재전송 없음");
+
+            match.Start(200);   // 판본이 올라 즉시 한 번
+            system.Tick(200, 0.02f);
+            Assert.AreEqual(2, States());
+            system.Tick(200 + BrickWallStateBroadcastSystem.ResendTicks - 1, 0.02f);
+            Assert.AreEqual(2, States(), "25틱 전엔 안 보낸다");
+            system.Tick(200 + BrickWallStateBroadcastSystem.ResendTicks, 0.02f);
+            Assert.AreEqual(3, States(), "상태가 같아도 25틱 뒤 다시");
+            system.Tick(200 + BrickWallStateBroadcastSystem.ResendTicks + 1, 0.02f);
+            Assert.AreEqual(3, States());
+        }
+
+        [Test]
+        public void BotSystem_NeverFiresBeforeStunEnds()
+        {
+            var f = BuildRule(0, "u1");
+            f.Match.Start(0);
+            var system = new BrickWallBotSystem(f.Registry, f.Match, new InputBufferSystem(), new Seed(), MountedArcheryBots.IsBot);
+            foreach (var pl in f.Match.Players) pl.StunUntilTick = 200;
+            for (long t = 1; t < 200; t++) system.Tick(t, 0.02f);
+            foreach (var c in f.Creator.Created)
+            {
+                var b = f.Registry.Get(c.entityId).Get<InputBuffer>();
+                foreach (var kv in b.Commands) Assert.IsFalse(kv.Value.Fire, "기절 중(틱 " + kv.Key + ")엔 쓰지 않는다");
+            }
+            bool fired = false;
+            for (long t = 200; t < 300; t++) system.Tick(t, 0.02f);
+            foreach (var c in f.Creator.Created)
+                foreach (var kv in f.Registry.Get(c.entityId).Get<InputBuffer>().Commands) if (kv.Value.Fire) fired = true;
+            Assert.IsTrue(fired, "양성 대조: 기절이 풀리면 쓴다");
+        }
+
+        [Test]
+        public void Placements_TwoFinishersSameTick_ShareFirst()
+        {
+            var f = BuildRule(0, "u1", "u2");
+            f.Match.Start(0);
+            for (int i = 0; i < 2; i++) { var p = f.Match.Players[i]; p.Idx = p.Queue.Count; p.DoneTick = 500; }
+            var places = f.Match.Placements();
+            Assert.AreEqual(1, places[0].place);
+            Assert.AreEqual(1, places[1].place, "같은 틱 완주는 공동 1위");
+            Assert.AreEqual(3, places[2].place, "다음은 3위");
+        }
     }
 }

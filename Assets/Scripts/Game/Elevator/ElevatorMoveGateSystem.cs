@@ -46,17 +46,32 @@ namespace LOP
         /// <summary>이동만 바꾼 사본. 잠겼으면 0, 아니면 무게 상한으로 자르기(상한 이하면 그대로).</summary>
         public static InputCommand Gate(InputCommand c, bool locked, int carriedKg)
         {
-            var gated = c.Clone();
-            if (locked)
-            {
-                gated.Horizontal = 0f;
-                gated.Vertical = 0f;
-                return gated;
-            }
-            var move = LOP.Elevator.ElevatorRules.ClampMove(new Vector2(c.Horizontal, c.Vertical), carriedKg);
-            gated.Horizontal = move.X;
-            gated.Vertical = move.Y;
-            return gated;
+            var move = locked
+                ? Vector2.Zero
+                : LOP.Elevator.ElevatorRules.ClampMove(new Vector2(c.Horizontal, c.Vertical), carriedKg);
+            return WithMove(c, move.X, move.Y);
         }
+
+        //  InputCommand에는 복사 함수가 없어 모든 칸을 직접 옮긴다. 칸이 늘면 여기도 늘려야 한다(시험이 막는다).
+        public static InputCommand WithMove(InputCommand c, float horizontal, float vertical) => new InputCommand
+        {
+            SequenceNumber = c.SequenceNumber,
+            Horizontal = horizontal,
+            Vertical = vertical,
+            Jump = c.Jump,
+            AbilityId = c.AbilityId,
+            Posture = c.Posture,
+            Glide = c.Glide,
+            Posing = c.Posing,
+            Dash = c.Dash,
+            AimYaw = c.AimYaw,
+            AimPitch = c.AimPitch,
+            Drawing = c.Drawing,
+            Release = c.Release,
+            DrawRatio = c.DrawRatio,
+            ViewTick = c.ViewTick,
+            Fire = c.Fire,
+            Grab = c.Grab,
+        };
     }
 }

@@ -150,6 +150,8 @@ namespace LOP.Tests
             builder.RegisterInstance(new EntitySpawner(null, registry, new FakeCreator(registry), null, null,
                 new FakePublisher<EntityCreated>(), new FakePublisher<EntityDestroyed>()));
             builder.Register<InputBufferSystem>(Lifetime.Singleton);
+            var presence = new PlayerPresence();   // 실제로는 방 스코프가 등록한다
+            builder.RegisterInstance(presence);
 
             ElevatorLifetimeScope.RegisterGame(builder, runner);
             var container = builder.Build();
@@ -172,6 +174,7 @@ namespace LOP.Tests
             Assert.Contains(gate, begin, "이동 게이트는 Begin — 입력 확정 앞");
             Assert.Less(begin.IndexOf(bot), begin.IndexOf(gate), "봇 입력도 게이트를 지난다");
             Assert.Contains(matchSystem, end);
+            Assert.AreSame(presence, matchSystem.Presence, "나간 사람을 알 수 있게 주입된다");
             Assert.Contains(broadcast, end);
             Assert.Less(end.IndexOf(matchSystem), end.IndexOf(broadcast), "판 진행이 방송보다 먼저");
         }
@@ -189,6 +192,33 @@ namespace LOP.Tests
             Assert.AreEqual(7L, gated.SequenceNumber, "차례 번호는 그대로");
             Assert.AreEqual(42L, gated.ViewTick);
             Assert.AreEqual(1f, input.Horizontal, "받은 커맨드는 건드리지 않고 사본을 고친다");
+        }
+
+        [Test]
+        public void Gate_CopiesEveryField_OnlyMoveChanges()
+        {
+            //  InputCommand에 칸이 늘었는데 복사에서 빠지면 이 시험이 막는다 — 모든 칸에 0이 아닌 값을 넣어 본다.
+            var input = new InputCommand();
+            foreach (var prop in typeof(InputCommand).GetProperties())
+            {
+                if (!prop.CanWrite) continue;
+                object value = prop.PropertyType == typeof(bool) ? true
+                    : prop.PropertyType == typeof(int) ? (object)7
+                    : prop.PropertyType == typeof(long) ? (object)9L
+                    : (object)0.25f;
+                prop.SetValue(input, value);
+            }
+            var gated = ElevatorMoveGateSystem.Gate(input, true, 0);
+            foreach (var prop in typeof(InputCommand).GetProperties())
+            {
+                if (!prop.CanWrite) continue;
+                if (prop.Name == nameof(InputCommand.Horizontal) || prop.Name == nameof(InputCommand.Vertical))
+                {
+                    Assert.AreEqual(0f, (float)prop.GetValue(gated), prop.Name + " — 잠겨 0");
+                    continue;
+                }
+                Assert.AreEqual(prop.GetValue(input), prop.GetValue(gated), prop.Name + " — 그대로 복사");
+            }
         }
 
         [Test]
@@ -327,6 +357,30 @@ namespace LOP.Tests
                 Assert.AreEqual(close + LOP.Elevator.ElevatorConfig.FreezeTicks, state.Players[order[i]].FreezeUntilTick);
             }
             Assert.AreEqual(0, state.Players[order[0]].Score, "정원 초과는 점수 없음");
+        }
+
+        [Test]
+        public void MatchSystem_AbsentHuman_DropsBox_BotStaysActive()
+        {
+            var f = BuildRule(0, "u1");
+            var presence = new PlayerPresence();
+            presence.Begin(new[] { "u1" });
+            presence.MarkJoined("u1");
+            presence.MarkMatchStarted();
+            var system = new ElevatorMatchSystem(f.Match, f.Registry, WorldStartingAt(f, 0), f.Clock) { Presence = presence };
+            var human = f.Match.State.PlayerOrder[0];
+            PlaceBody(f, human, -2f, 0.25f, 0f);
+            system.Tick(0, 0.02f);
+            var box = new LOP.Elevator.ElevatorBox { Id = 900, Pos = new NVector2(-2f, 0f), Weight = 3, Floor = 99, Holder = human };
+            f.Match.State.Boxes.Add(box);
+            f.Match.State.Players[human].CarriedBoxId = 900;
+
+            system.Tick(1, 0.02f);
+            Assert.AreEqual(900, f.Match.State.Players[human].CarriedBoxId, "양성 대조 — 들어와 있으면 그대로 든다");
+            presence.MarkLeft("u1");
+            system.Tick(2, 0.02f);
+            Assert.AreEqual(-1, f.Match.State.Players[human].CarriedBoxId, "나가면 짐을 발밑에 내려놓는다");
+            Assert.IsFalse(box.Held);
         }
 
         // ---- 봇 채우기 · 스폰 ----

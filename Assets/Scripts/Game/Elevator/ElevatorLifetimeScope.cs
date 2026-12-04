@@ -30,13 +30,11 @@ namespace LOP
                 c.Resolve<LOP.Elevator.ElevatorMatch>(),
                 c.Resolve<LOP.Elevator.ElevatorDoors>(),
                 c.Resolve<ElevatorRunClock>(),
-                c.Resolve<TriGrabBotFill>()), Lifetime.Singleton);
+                c.Resolve<TriGrabBotFill>(),
+                c.TryResolve(typeof(LOP.MasterData.LOPMasterData), out var md) ? (LOP.MasterData.LOPMasterData)md : null), Lifetime.Singleton);
 
-            builder.Register(c => new ElevatorMatchSystem(
-                c.Resolve<LOP.Elevator.ElevatorMatch>(),
-                c.Resolve<GameFramework.World.EntityRegistry>(),
-                c.Resolve<GameFramework.World.IWorld>(),
-                c.Resolve<ElevatorRunClock>()), Lifetime.Singleton);
+            //  PlayerPresence를 속성으로 받으므로 컨테이너가 직접 만든다(람다로 만들면 속성 주입이 빠진다).
+            builder.Register<ElevatorMatchSystem>(Lifetime.Singleton);
             builder.Register(c => new ElevatorMoveGateSystem(
                 c.Resolve<GameFramework.World.EntityRegistry>(),
                 c.Resolve<LOP.Elevator.ElevatorMatch>(),

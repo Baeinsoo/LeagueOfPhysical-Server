@@ -18,6 +18,9 @@ namespace LOP
         private readonly System.Func<string, Vector2> bodyXz;
         private bool started;
 
+        /// <summary>판 도중 나가 있는 사람. 판 엔진이 그 사람의 짐을 내려놓고 칸 정원에서 뺀다. 시험 등에서 없으면 아무도 안 나간 것으로 본다.</summary>
+        [VContainer.Inject] public PlayerPresence Presence { get; set; }
+
         public ElevatorMatchSystem(LOP.Elevator.ElevatorMatch match, GameFramework.World.EntityRegistry registry,
                                    GameFramework.World.IWorld world, ElevatorRunClock clock)
         {
@@ -49,6 +52,9 @@ namespace LOP
             foreach (var id in match.State.PlayerOrder)
             {
                 if (registry.TryGet(id, out var entity) == false) continue;
+                //  봇(명단 밖)은 IsAbsent가 늘 false라 늘 활성이다.
+                string userId = entity.Get<GameFramework.World.Ownership>()?.OwnerId;
+                match.SetActive(id, Presence == null || userId == null || !Presence.IsAbsent(userId));
                 var input = entity.Get<InputBuffer>()?.Current;
                 if (input == null || input.Grab == false) continue;
                 match.TryGrab(id, BodyXz(id), tick);

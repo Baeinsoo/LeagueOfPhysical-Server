@@ -22,11 +22,14 @@ namespace LOP
         private readonly ElevatorRunClock clock;
         private readonly TriGrabBotFill botFill;
         private readonly Dictionary<string, string> entityIdToUserId = new Dictionary<string, string>();
+        private readonly LOP.MasterData.LOPMasterData masterData;
         private int humanCount;
 
         public ElevatorRuleSystem(IRoomDataStore roomDataStore, EntitySpawner entitySpawner, LOP.Elevator.ElevatorMatch match,
-                                  LOP.Elevator.ElevatorDoors doors, ElevatorRunClock clock, TriGrabBotFill botFill = null)
+                                  LOP.Elevator.ElevatorDoors doors, ElevatorRunClock clock, TriGrabBotFill botFill = null,
+                                  LOP.MasterData.LOPMasterData masterData = null)
         {
+            this.masterData = masterData;
             this.roomDataStore = roomDataStore;
             this.entitySpawner = entitySpawner;
             this.match = match;
@@ -39,7 +42,7 @@ namespace LOP
         {
             entityIdToUserId.Clear();
             //  서버는 룰 초기화 전에 맵(빌린 FlapWangMap)이 올라와 있다. 없으면 문 없이 돌아 판정이 클라와 갈린다 — 크게 남긴다.
-            if (!LOP.Elevator.ElevatorArena.Apply(doors))
+            if (!LOP.Elevator.ElevatorArena.Apply(doors, MapSceneName()))
             {
                 Debug.LogWarning("[Elevator] 맵 씬이 아직 없다 — 벽·문 없이 돈다");
             }
@@ -79,6 +82,18 @@ namespace LOP
                 });
             }
             match.State.Version++;   // 사람·봇이 서 있는 모습을 판이 시작하기 전부터 보낸다
+        }
+
+        //  불러온 맵 씬 이름은 이번 라운드 맵 행(TbMap)의 씬 경로에서 뽑는다. 마스터데이터가 없으면(시험) 기본 상수.
+        private string MapSceneName()
+        {
+            string scenePath = null;
+            var rounds = roomDataStore.match?.rounds;
+            if (masterData != null && rounds != null && rounds.Length > 0)
+            {
+                scenePath = masterData.Tables.TbMap.GetOrDefault(rounds[0].mapId)?.ScenePath;
+            }
+            return LOP.Elevator.ElevatorArena.SceneNameFromPath(scenePath);
         }
 
         public void Deinitialize() { }

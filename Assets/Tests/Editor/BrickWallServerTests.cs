@@ -316,9 +316,9 @@ namespace LOP.Tests
         }
 
         // 클라가 잠깐 멈추면 쓸기 입력이 서버에 늦게 닿아 그 틱이 이미 지나 있다(InputBufferSystem.PruneBefore가 버림).
-        // 클라는 그 쓸기를 이미 그려 놓았으므로 버리면 깬 벽돌이 되돌아온다. 짧게 늦은 쓸기는 쓴 틱 그대로 받아 준다.
+        // 클라는 그 쓸기를 이미 그려 놓았으므로 버리면 깬 벽돌이 되돌아온다. 짧게 늦은 쓸기는 받아 주되 도착한 서버 틱으로 적용한다(쓴 틱 소급은 이미 방송한 결과를 뒤집는다).
         [Test]
-        public void MatchSystem_LateFire_WithinWindow_AppliedAtItsOwnTick()
+        public void MatchSystem_LateFire_WithinWindow_AppliedAtArrivalTick()
         {
             var f = BuildRule(0, "u1");
             var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
@@ -338,9 +338,97 @@ namespace LOP.Tests
 
             Assert.AreEqual(1, p.Idx, "늦은 맞는 쓸기가 들어갔다");
             Assert.AreEqual(1, p.Miss, "늦은 틀린 쓸기도 들어갔다");
-            Assert.AreEqual(14 + BrickConfig.StunTicks, p.StunUntilTick, "기절은 쓴 틱(14)부터 센다 - 클라 예측과 같다");
-            Assert.AreEqual(14, p.LastTick);
+            Assert.AreEqual(20 + BrickConfig.StunTicks, p.StunUntilTick, "기절은 도착 틱(20)부터 센다");
+            Assert.AreEqual(20, p.LastTick);
             Assert.AreEqual(20, p.InputTick, "서버가 본 입력 틱을 상태에 싣는다");
+        }
+
+        private static BrickWallMatchSystem OpenedSystem(Fixture f)
+        {
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
+            var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
+            system.Tick(0, 0.02f);
+            return system;
+        }
+
+        [Test]
+        public void MatchSystem_SameLateFire_ResentOverTicks_AppliedOnce()
+        {
+            var f = BuildRule(0, "u1");
+            var system = OpenedSystem(f);
+            var p = f.Match.Players[0];
+            var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
+            int remaining = p.Remaining;
+            for (long t = 20; t < 23; t++)
+            {
+                buffer.LateCommands.Clear();
+                buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = p.Current.Answer * 90f }));
+                buffer.Current = null;
+                system.Tick(t, 0.02f);
+            }
+            Assert.AreEqual(remaining - 1, p.Remaining, "재전송으로 세 번 실려도 한 번만 깬다");
+        }
+
+        [Test]
+        public void MatchSystem_SameLateWrongFire_ResentOverTicks_StunsOnce()
+        {
+            var f = BuildRule(0, "u1");
+            var system = OpenedSystem(f);
+            var p = f.Match.Players[0];
+            var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
+            int wrong = (p.Current.Answer + 1) % 4;
+            for (long t = 20; t < 23; t++)
+            {
+                buffer.LateCommands.Clear();
+                buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = wrong * 90f }));
+                buffer.Current = null;
+                system.Tick(t, 0.02f);
+            }
+            Assert.AreEqual(1, p.Miss, "빗나감도 한 번만");
+            Assert.AreEqual(20 + BrickConfig.StunTicks, p.StunUntilTick, "기절 끝은 첫 도착 틱 기준, 재전송이 늘리지 않는다");
+        }
+
+        [Test]
+        public void MatchSystem_OlderLateFire_AfterNewerOne_Ignored()
+        {
+            var f = BuildRule(0, "u1");
+            var system = OpenedSystem(f);
+            var p = f.Match.Players[0];
+            var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
+            int remaining = p.Remaining;
+            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = p.Current.Answer * 90f }));
+            system.Tick(20, 0.02f);
+            Assert.AreEqual(remaining - 1, p.Remaining);
+
+            buffer.LateCommands.Clear();
+            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(14, new InputCommand { Fire = true, AimYaw = p.Current.Answer * 90f }));
+            system.Tick(21, 0.02f);
+            Assert.AreEqual(remaining - 1, p.Remaining, "이미 15를 받은 뒤 온 14는 버린다");
+        }
+
+        [Test]
+        public void MatchSystem_LateFire_ThroughRealInputBufferPath_AppliedOnce()
+        {
+            var f = BuildRule(0, "u1");
+            var system = OpenedSystem(f);
+            var p = f.Match.Players[0];
+            var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
+            var ibs = new InputBufferSystem();
+            int remaining = p.Remaining;
+
+            //  틱 15 입력이 틱 20에 닿았다 — 지각 판정이 LateCommands로 옮긴다
+            ibs.Enqueue(buffer, 15, new InputCommand { SequenceNumber = 1, Fire = true, AimYaw = p.Current.Answer * 90f });
+            ibs.PruneBefore(buffer, 20);
+            buffer.Current = null;
+            system.Tick(20, 0.02f);
+            Assert.AreEqual(remaining - 1, p.Remaining);
+
+            //  같은 틱 15가 redundancy로 다시 실려 오면 Enqueue가 다시 받고(처리 시퀀스는 Consume 때만 오른다) 또 지각으로 나온다
+            ibs.Enqueue(buffer, 15, new InputCommand { SequenceNumber = 1, Fire = true, AimYaw = p.Current.Answer * 90f });
+            ibs.PruneBefore(buffer, 21);
+            buffer.Current = null;
+            system.Tick(21, 0.02f);
+            Assert.AreEqual(remaining - 1, p.Remaining, "다시 실려도 한 번만");
         }
 
         [Test]

@@ -11,8 +11,8 @@ namespace LOP
     public class BrickWallRuleSystem : IGameRuleSystem, ISettledResults
     {
         private const string BodyCharacterCode = "character_001";
-        /// <summary>엔진 상한(MatchCapTicks)에 카운트다운·여운을 더한 안전 상한.</summary>
-        public const long MatchDurationPaddingTicks = 500;
+        /// <summary>엔진 상한(MatchCapTicks)에 카운트다운·입장 연출(IntroTicks)·여운을 더한 안전 상한. 입장 연출만큼 판이 늦게 열리므로 같은 만큼 늘려 강제 종료 여유(350틱)를 지킨다.</summary>
+        public const long MatchDurationPaddingTicks = 500 + BrickConfig.IntroTicks;
 
         private readonly IRoomDataStore roomDataStore;
         private readonly EntitySpawner entitySpawner;

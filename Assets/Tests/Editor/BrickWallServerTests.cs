@@ -316,6 +316,24 @@ namespace LOP.Tests
             Assert.AreEqual(5 + BrickConfig.IntroTicks + 3, f.Clock.OverSinceTick);
         }
 
+        [Test]
+        public void MatchSystem_UnsetStartTick_NeverOpens()
+        {
+            var f = BuildRule(0, "u1");
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer());
+            Assert.AreEqual(long.MaxValue, world.GameplayStartTick, "기본값은 아직 모름");
+            var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
+            system.Tick(1000, 0.02f);
+            system.Tick(long.MaxValue - 1, 0.02f);
+            Assert.AreEqual(BrickPhase.Waiting, f.Match.Phase);
+        }
+
+        [Test]
+        public void MatchDurationPadding_KeepsThreeFiftyTicksSlackBeyondIntroShiftedCap()
+        {
+            Assert.AreEqual(350, BrickWallRuleSystem.MatchDurationPaddingTicks - BrickConfig.IntroTicks - BrickConfig.EndGraceTicks);
+        }
+
         // 클라가 잠깐 멈추면 쓸기 입력이 서버에 늦게 닿아 그 틱이 이미 지나 있다(InputBufferSystem.PruneBefore가 버림).
         // 클라는 그 쓸기를 이미 그려 놓았으므로 버리면 깬 벽돌이 되돌아온다. 짧게 늦은 쓸기는 받아 주되 도착한 서버 틱으로 적용한다(쓴 틱 소급은 이미 방송한 결과를 뒤집는다).
         [Test]

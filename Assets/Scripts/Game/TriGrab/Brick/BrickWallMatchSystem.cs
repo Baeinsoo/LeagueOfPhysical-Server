@@ -35,7 +35,7 @@ namespace LOP
             clock.LastTick = tick;
             if (!started)
             {
-                if (tick < world.GameplayStartTick) return;
+                if (tick < BrickConfig.MatchStartTick(world.GameplayStartTick)) return;
                 started = true;
                 match.Start(tick);
             }

@@ -293,26 +293,27 @@ namespace LOP.Tests
             var f = BuildRule(0, "u1");
             var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 5 };
             var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
-            system.Tick(4, 0.02f);
-            Assert.AreEqual(BrickPhase.Waiting, f.Match.Phase, "시작 틱 전엔 안 열린다");
-            system.Tick(5, 0.02f);
+            system.Tick(5 + BrickConfig.IntroTicks - 1, 0.02f);
+            Assert.AreEqual(BrickPhase.Waiting, f.Match.Phase, "출발 틱이 지나도 입장 연출 동안은 안 열린다");
+            system.Tick(5 + BrickConfig.IntroTicks, 0.02f);
             Assert.AreEqual(BrickPhase.Live, f.Match.Phase);
+            Assert.AreEqual(5 + BrickConfig.IntroTicks, f.Match.StartTick);
 
             var p = f.Match.Players[0];
             var entity = f.Registry.Get(p.EntityId);
             int answer = p.Current.Answer;
             entity.Get<InputBuffer>().Current = new InputCommand { Fire = true, AimYaw = answer * 90f };
-            system.Tick(6, 0.02f);
+            system.Tick(5 + BrickConfig.IntroTicks + 1, 0.02f);
             Assert.AreEqual(1, p.Idx, "맞는 방향 쓸기는 한 칸 나아간다");
             entity.Get<InputBuffer>().Current = new InputCommand { Fire = false, AimYaw = 0f };
             int idx = p.Idx;
-            system.Tick(7, 0.02f);
+            system.Tick(5 + BrickConfig.IntroTicks + 2, 0.02f);
             Assert.AreEqual(idx, p.Idx, "Fire 없으면 안 쓴다");
 
-            foreach (var q in f.Match.Players) { q.Idx = q.Queue.Count; q.DoneTick = 8; }
-            system.Tick(8, 0.02f);
+            foreach (var q in f.Match.Players) { q.Idx = q.Queue.Count; q.DoneTick = 5 + BrickConfig.IntroTicks + 3; }
+            system.Tick(5 + BrickConfig.IntroTicks + 3, 0.02f);
             Assert.AreEqual(BrickPhase.Over, f.Match.Phase);
-            Assert.AreEqual(8, f.Clock.OverSinceTick);
+            Assert.AreEqual(5 + BrickConfig.IntroTicks + 3, f.Clock.OverSinceTick);
         }
 
         // 클라가 잠깐 멈추면 쓸기 입력이 서버에 늦게 닿아 그 틱이 이미 지나 있다(InputBufferSystem.PruneBefore가 버림).
@@ -321,7 +322,7 @@ namespace LOP.Tests
         public void MatchSystem_LateFire_WithinWindow_AppliedAtArrivalTick()
         {
             var f = BuildRule(0, "u1");
-            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = -BrickConfig.IntroTicks };
             var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
             system.Tick(0, 0.02f);
 
@@ -345,7 +346,7 @@ namespace LOP.Tests
 
         private static BrickWallMatchSystem OpenedSystem(Fixture f)
         {
-            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = -BrickConfig.IntroTicks };
             var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
             system.Tick(0, 0.02f);
             return system;
@@ -435,7 +436,7 @@ namespace LOP.Tests
         public void MatchSystem_LateFire_BeyondWindow_Ignored()
         {
             var f = BuildRule(0, "u1");
-            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = -BrickConfig.IntroTicks };
             var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
             system.Tick(0, 0.02f);
 
@@ -454,7 +455,7 @@ namespace LOP.Tests
         public void 나간_사람은_판_엔진에서_비활성이고_봇은_늘_활성()
         {
             var f = BuildRule(0, "u1");
-            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = -BrickConfig.IntroTicks };
             var presence = new PlayerPresence();
             presence.Begin(new[] { "u1" });
             presence.MarkJoined("u1");
@@ -519,7 +520,7 @@ namespace LOP.Tests
             var f = BuildRule(0, "u1");
             f.Match.Start(0);
             var system = new BrickWallBotSystem(f.Registry, f.Match, new InputBufferSystem(), new Seed(), MountedArcheryBots.IsBot);
-            var match = new BrickWallMatchSystem(f.Match, f.Registry, new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 }, f.Clock);
+            var match = new BrickWallMatchSystem(f.Match, f.Registry, new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = -BrickConfig.IntroTicks }, f.Clock);
             for (long t = 1; t <= 400; t++)
             {
                 system.Tick(t, 0.02f);

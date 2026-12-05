@@ -11,8 +11,6 @@ namespace LOP
     public class TriGrabRuleSystem : IGameRuleSystem, ISettledResults
     {
         private const string BodyCharacterCode = "character_001";
-        private const float FallbackRingRadius = 7.8f;
-
         /// <summary>엔진 상한(MatchCapTicks)에 카운트다운·여운을 더한 안전 상한. 러너가 이 시간이 지나면 강제로 끝낸다.</summary>
         public const long MatchDurationPaddingTicks = 500;
 
@@ -34,17 +32,31 @@ namespace LOP
             this.botFill = botFill ?? new TriGrabBotFill(() => 0, 0);
         }
 
-        /// <summary>i번째가 설 자리. 맵 SpawnPoint가 있으면 그대로, 없으면 반지름 7.8 m 고리.</summary>
+        /// <summary>
+        /// i번째 자리(트랙 길 가운데를 n등분한 칸 — 대형의 i번째 구역과 같은 자리라 카드 구역이 사람 앞에 놓인다).
+        /// 맵 SpawnPoint는 높이만 빌려 쓴다 — 맵은 원형 판 기준이다.
+        /// </summary>
         public static Vector3 SpawnPositionFor(IReadOnlyList<Vector3> slots, int index, int total)
         {
-            return slots.Count > 0
-                ? slots[index % slots.Count]
-                : KnockbackSpawn.Position(index, System.Math.Max(1, total), FallbackRingRadius);
+            var seat = LOP.TriGrab.TriGrabFormation.SeatPoint(index, System.Math.Max(1, total));
+            float y = slots.Count > 0 ? slots[index % slots.Count].y : 0f;
+            return new Vector3(seat.X, y, seat.Y);
+        }
+
+        /// <summary>자리에서 필드(가운데 선분) 쪽을 보는 각도.</summary>
+        public static float YawFacingField(Vector3 position)
+        {
+            var inward = -LOP.TriGrab.TriGrabTrack.Outward(new System.Numerics.Vector2(position.x, position.z));
+            return LOP.TriGrab.TriGrabMath.YawFromDir(inward);
         }
 
         public void Initialize()
         {
             entityIdToUserId.Clear();
+            if (!LOP.TriGrab.TriGrabArenaFit.Apply())
+            {
+                Debug.LogWarning("[TriGrab] 맵이 안 올라와 트랙 벽을 못 지었다");
+            }
             var slots = SpawnPlacement.Arrange(
                 Object.FindObjectsByType<SpawnPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None));
             if (slots.Count == 0)
@@ -56,6 +68,7 @@ namespace LOP
             humanCount = playerList.Length;
             int botCount = botFill.BotsToAdd(humanCount);
             int total = humanCount + botCount;
+            var entityIds = new string[total];
             for (int i = 0; i < total; i++)
             {
                 bool isBot = i >= humanCount;
@@ -63,9 +76,20 @@ namespace LOP
                 string userId = isBot ? MountedArcheryBots.UserIdFor(botNumber) : playerList[i];
                 string entityId = entitySpawner.GenerateEntityId();
                 entityIdToUserId[entityId] = userId;
+                entityIds[i] = entityId;
                 match.AddPlayer(entityId);
+            }
+            // 누가 어느 자리에 설지 매치 씨앗으로 섞는다(내 자리가 판마다 다르다).
+            match.ShuffleSeats();
 
-                var position = SpawnPositionFor(slots, i, total);
+            for (int i = 0; i < total; i++)
+            {
+                bool isBot = i >= humanCount;
+                int botNumber = i - humanCount + 1;
+                string entityId = entityIds[i];
+                string userId = entityIdToUserId[entityId];
+
+                var position = SpawnPositionFor(slots, match.State.PlayerOrder.IndexOf(entityId), total);
                 entitySpawner.Spawn(new CharacterCreationData
                 {
                     userId = userId,
@@ -73,7 +97,7 @@ namespace LOP
                     visualId = DodgeRuleSystem.BodyVisualId,
                     characterCode = BodyCharacterCode,
                     position = position,
-                    rotation = new Vector3(0f, KnockbackSpawn.YawFacingCenter(position), 0f),
+                    rotation = new Vector3(0f, YawFacingField(position), 0f),
                     velocity = Vector3.zero,
                     maxHP = 100000,
                     currentHP = 100000,

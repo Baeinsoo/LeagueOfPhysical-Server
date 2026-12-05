@@ -39,7 +39,7 @@ namespace LOP
             {
                 if (tick < world.GameplayStartTick) return;
                 started = true;
-                match.Start(tick);
+                match.Start(tick, BodyXz);
             }
 
             foreach (var id in match.State.PlayerOrder)

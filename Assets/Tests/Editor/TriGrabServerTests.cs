@@ -190,17 +190,22 @@ namespace LOP.Tests
             foreach (var c in f.Creator.Created) if (MountedArcheryBots.IsBot(c.userId)) bots++;
             Assert.AreEqual(3, bots);
             Assert.AreEqual("u1", f.Creator.Created[0].userId, "사람이 먼저");
-            Assert.AreEqual(f.Creator.Created[0].entityId, f.Match.State.PlayerOrder[0], "등록 순서 = 스폰 순서");
+            CollectionAssert.AreEquivalent(f.Creator.Created.ConvertAll(c => c.entityId), f.Match.State.PlayerOrder, "모두 자리에 등록");
             Assert.Greater(f.Match.State.Version, 0, "서 있는 모습을 판 시작 전에 보낸다");
         }
 
         [Test]
-        public void 스폰_자리는_맵_자리가_없으면_반지름_7점8_고리다()
+        public void 스폰_자리는_섞인_자리_순서의_트랙_길_가운데다()
         {
             var f = BuildRule(0, "u1");
+            int n = f.Match.State.PlayerOrder.Count;
             foreach (var c in f.Creator.Created)
             {
-                Assert.AreEqual(7.8f, new Vector2(c.position.x, c.position.z).magnitude, 0.01f);
+                int seat = f.Match.State.PlayerOrder.IndexOf(c.entityId);
+                var want = LOP.TriGrab.TriGrabFormation.SeatPoint(seat, n);
+                Assert.AreEqual(want.X, c.position.x, 1e-3f);
+                Assert.AreEqual(want.Y, c.position.z, 1e-3f);
+                Assert.AreEqual(LOP.TriGrab.TriGrabTrack.Seat, LOP.TriGrab.TriGrabTrack.SpineDistance(new System.Numerics.Vector2(c.position.x, c.position.z)), 1e-3f);
             }
         }
 
@@ -441,7 +446,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void Broadcast_SendsCardsEveryTwoTicksDuringLive()
+        public void Broadcast_NeverSendsCardPositions()
         {
             var f = BuildRule(0, "u1");
             var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = 0 };
@@ -457,24 +462,19 @@ namespace LOP.Tests
                 broadcast.Tick(t, 0.02f);
             }
             Assert.AreEqual(LOP.TriGrab.TriGrabPhase.Live, f.Match.State.Phase);
-            foreach (var (m, _) in session.Sent) Assert.IsNotInstanceOf<TriGrabCardsToC>(m, "Live 전엔 카드 자리를 안 보낸다");
             var stateMsg = session.Sent.Find(x => x.msg is TriGrabRingStateToC);
+            Assert.IsNotNull(stateMsg.msg, "상태는 간다(양성 대조)");
             Assert.IsTrue(stateMsg.reliable, "상태는 신뢰 전송");
+            var ring = (TriGrabRingStateToC)stateMsg.msg;
+            Assert.Greater(ring.Cards.Count, 0, "Prep부터 카드가 상태에 실려 있다");
+            Assert.Greater(ring.SeatCount, 0);
 
-            session.Sent.Clear();
-            long start = t;
-            for (; t < start + 10; t++)
+            for (long end = t + 20; t < end; t++)
             {
                 matchSystem.Tick(t, 0.02f);
                 broadcast.Tick(t, 0.02f);
             }
-            var cards = session.Sent.FindAll(x => x.msg is TriGrabCardsToC);
-            Assert.AreEqual(5, cards.Count, "10틱 동안 짝수 틱마다");
-            foreach (var (m, reliable) in cards)
-            {
-                Assert.IsFalse(reliable, "카드 자리는 비신뢰");
-                Assert.AreEqual(0, ((TriGrabCardsToC)m).Tick % 2);
-            }
+            foreach (var (m, _) in session.Sent) Assert.IsNotInstanceOf<TriGrabCardsToC>(m, "카드 자리는 보내지 않는다");
         }
 
         // ---- 봇 ----

@@ -152,6 +152,9 @@ namespace LOP.Tests
             system.Tick(Land, Dt);
             Assert.IsTrue(HasBomb("b"));
             Assert.IsFalse(HasBomb("a"));
+            Assert.AreEqual(1, state.PendingPickups.Count, "주운 사람이 사건으로 나간다");
+            Assert.AreEqual("b", state.PendingPickups[0].actorId);
+            Assert.AreEqual(KnockbackPickupSource.Crate, state.PendingPickups[0].source);
         }
 
         [Test]

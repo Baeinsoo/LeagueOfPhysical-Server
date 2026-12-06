@@ -68,6 +68,7 @@ namespace LOP.Tests
             Assert.IsTrue(state.BreakCapsule(cap, dropTick - 1, new System.Random(1), c, "s"));
             Assert.AreEqual(kind, state.Items[state.Items.Count - 1].Kind);
             Assert.AreEqual(dropTick, state.Items[state.Items.Count - 1].DropTick);
+            state.DrainPickups(new List<GameFramework.World.WorldEvent>());   //  깬 사실은 비우고 줍기만 본다
         }
 
         [Test]
@@ -264,6 +265,9 @@ namespace LOP.Tests
             Assert.AreEqual(1, LoadoutOf("near").SpeedLevel);
             Assert.AreEqual(0, LoadoutOf("far").SpeedLevel);
             Assert.AreEqual(0, state.Items.Count);
+            Assert.AreEqual(1, state.PendingPickups.Count, "주운 사람이 사건으로 나간다");
+            Assert.AreEqual("near", state.PendingPickups[0].actorId);
+            Assert.AreEqual((int)KnockbackItemKind.Speed, state.PendingPickups[0].itemKind);
         }
 
         [Test]
@@ -381,6 +385,7 @@ namespace LOP.Tests
             system.Tick(Start + 601, Dt);
             Assert.AreEqual(0, state.Items.Count);
             Assert.Greater(state.Version, version);
+            Assert.AreEqual(0, state.PendingPickups.Count, "시간이 다 돼 사라진 것은 누가 주운 게 아니다");
         }
 
         [Test]

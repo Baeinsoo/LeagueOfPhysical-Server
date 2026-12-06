@@ -18,9 +18,53 @@ namespace LOP
         }
     }
 
+    /// <summary>캡슐 한 개의 서버 장부. 깨진 틱이 <see cref="KnockbackCapsules.Unbroken"/>이면 아직 안 깨졌다.</summary>
+    public readonly struct KnockbackCapsuleFact
+    {
+        public readonly int Id;
+        public readonly Vector2 Position;
+        public readonly long SpawnTick;
+        public readonly long BrokenTick;
+
+        public KnockbackCapsuleFact(int id, Vector2 position, long spawnTick, long brokenTick)
+        {
+            Id = id;
+            Position = position;
+            SpawnTick = spawnTick;
+            BrokenTick = brokenTick;
+        }
+    }
+
+    /// <summary>바닥에 떨어져 있는 아이템 하나. 떨어진 틱부터 줍고, 사라지는 틱이 되면 없어진다.</summary>
+    public readonly struct KnockbackDroppedItem
+    {
+        public readonly int Id;
+        public readonly KnockbackItemKind Kind;
+        public readonly Vector2 Position;
+        public readonly long DropTick;
+        public readonly long ExpireTick;
+
+        public KnockbackDroppedItem(int id, KnockbackItemKind kind, Vector2 position, long dropTick, long expireTick)
+        {
+            Id = id;
+            Kind = kind;
+            Position = position;
+            DropTick = dropTick;
+            ExpireTick = expireTick;
+        }
+    }
+
     /// <summary>넉백 생존전 판 상태(서버). 누가 참가했고 누가 언제 떨어졌나.</summary>
     public class KnockbackMatchState
     {
+        private readonly KnockbackCapsules worldCapsules;
+
+        /// <param name="worldCapsules">월드가 막힘 계산에 쓰는 캡슐 목록. 주면 장부를 바꿀 때 같이 바꾼다(없으면 장부만).</param>
+        public KnockbackMatchState(KnockbackCapsules worldCapsules = null)
+        {
+            this.worldCapsules = worldCapsules;
+        }
+
         /// <summary>참가한 몸의 엔티티 id. 룰이 몸을 세울 때 채운다.</summary>
         public readonly List<string> Players = new List<string>();
         /// <summary>Players 중 시험용 봇의 몸 id. 봇 시스템만 읽는다.</summary>
@@ -62,6 +106,60 @@ namespace LOP
         {
             Crate = null;
             MarkChanged();
+        }
+
+        private readonly List<KnockbackCapsuleFact> capsules = new List<KnockbackCapsuleFact>();
+        private readonly List<KnockbackDroppedItem> items = new List<KnockbackDroppedItem>();
+        private int nextCapsuleId = 1;
+        private int nextItemId = 1;
+
+        /// <summary>지금까지 세운 캡슐 전부(깨진 것 포함 — 클라가 되감아도 그 틱의 모양을 알도록 지우지 않는다).</summary>
+        public IReadOnlyList<KnockbackCapsuleFact> Capsules => capsules;
+
+        /// <summary>바닥에 남은 아이템. 줍거나 사라지면 빠진다.</summary>
+        public IReadOnlyList<KnockbackDroppedItem> Items => items;
+
+        public int AddCapsule(Vector2 position, long spawnTick)
+        {
+            int id = nextCapsuleId++;
+            capsules.Add(new KnockbackCapsuleFact(id, position, spawnTick, KnockbackCapsules.Unbroken));
+            worldCapsules?.Add(id, position, spawnTick);
+            MarkChanged();
+            return id;
+        }
+
+        /// <summary>
+        /// 캡슐을 깬다. tick은 맞힌 틱이고, 깨진 틱은 tick + 1로 적는다 — 되감아 그 틱을 다시 셀 때
+        /// 캡슐이 아직 막아야 해서다. 뽑기에서 아이템이 나오면 캡슐 자리에 tick + 1부터 줍게 떨어뜨린다.
+        /// 없는 번호이거나 이미 깨졌으면 false(같은 틱에 두 번 맞아도 아이템은 한 번).
+        /// </summary>
+        public bool BreakCapsule(int id, long tick, System.Random rng, KnockbackConfig config)
+        {
+            int index = capsules.FindIndex(c => c.Id == id);
+            if (index < 0 || capsules[index].BrokenTick != KnockbackCapsules.Unbroken)
+            {
+                return false;
+            }
+            var capsule = capsules[index];
+            long brokenTick = tick + 1;
+            capsules[index] = new KnockbackCapsuleFact(capsule.Id, capsule.Position, capsule.SpawnTick, brokenTick);
+            worldCapsules?.SetBroken(id, brokenTick);
+
+            var kind = KnockbackItemRoll.Roll(rng, config);
+            if (kind != KnockbackItemKind.None)
+            {
+                items.Add(new KnockbackDroppedItem(nextItemId++, kind, capsule.Position, brokenTick, brokenTick + config.ItemLifeTicks));
+            }
+            MarkChanged();
+            return true;
+        }
+
+        public void RemoveItem(int id)
+        {
+            if (items.RemoveAll(i => i.Id == id) > 0)
+            {
+                MarkChanged();
+            }
         }
 
         /// <summary>금 간 칸 번호 → (금 수, 무너지는 틱 — 아직이면 -1). 금 가는 바닥 맵만 쓴다. 판정용 사실은 바닥(KnockbackFloor)에도 넣는다.</summary>

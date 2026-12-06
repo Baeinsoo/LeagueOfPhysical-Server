@@ -110,6 +110,17 @@ namespace LOP
                     snap.KnockbackHasBomb = knockbackGun.HasBomb;
                 }
 
+                //  스탯·게이지는 클라 예측과 비교해 갈리면 되감는다. 아이템 없는 맵의 몸은 컴포넌트가 없어 0이다.
+                var knockbackLoadout = worldEntity.Get<KnockbackLoadout>();
+                if (knockbackLoadout != null)
+                {
+                    snap.KnockbackSpeedLevel = knockbackLoadout.SpeedLevel;
+                    snap.KnockbackRangeLevel = knockbackLoadout.RangeLevel;
+                    snap.KnockbackAmmoBonus = knockbackLoadout.AmmoBonus;
+                    snap.KnockbackOneUp = knockbackLoadout.OneUp;
+                    snap.KnockbackSuperGauge = knockbackLoadout.SuperGauge;
+                }
+
                 FillCardRush(snap, worldEntity);
 
                 var activation = worldEntity.Get<Abilities>()?.Activation;

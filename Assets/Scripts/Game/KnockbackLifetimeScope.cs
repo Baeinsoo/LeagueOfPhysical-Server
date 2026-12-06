@@ -15,7 +15,7 @@ namespace LOP
             RegisterWorld(builder);
 
             builder.Register<ICharacterCreator, KnockbackPlayerCreator>(Lifetime.Singleton);
-            builder.Register<KnockbackMatchState>(Lifetime.Singleton);
+            builder.Register(c => new KnockbackMatchState(c.Resolve<KnockbackWorld>().Capsules), Lifetime.Singleton);
             builder.Register(c => new KnockbackFallSystem(
                 c.Resolve<KnockbackMatchState>(),
                 c.Resolve<GameFramework.World.EntityRegistry>(),
@@ -45,6 +45,13 @@ namespace LOP
                 c.Resolve<GameFramework.World.EntityRegistry>(),
                 new System.Random(unchecked((int)c.Resolve<IMatchSeed>().Value ^ 0x43524154)),
                 c.Resolve<KnockbackPillars>()), Lifetime.Singleton);
+            builder.Register(c => new KnockbackCapsuleSystem(
+                c.Resolve<KnockbackMatchState>(),
+                c.Resolve<KnockbackConfig>(),
+                c.Resolve<KnockbackWorld>(),
+                c.Resolve<GameFramework.World.EntityRegistry>(),
+                new System.Random(unchecked((int)c.Resolve<IMatchSeed>().Value ^ 0x43415053)),
+                c.Resolve<KnockbackPillars>()), Lifetime.Singleton);
             builder.Register(c => new KnockbackChainCreditSystem(
                 c.Resolve<KnockbackWorld>(),
                 c.Resolve<KnockbackMatchState>()), Lifetime.Singleton);
@@ -68,6 +75,7 @@ namespace LOP
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackFallSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackZoneSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackCrateSystem>());
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackCapsuleSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackStateBroadcastSystem>());
             });
         }

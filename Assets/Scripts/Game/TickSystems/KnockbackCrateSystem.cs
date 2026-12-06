@@ -41,6 +41,11 @@ namespace LOP
 
         public void Tick(long tick, float deltaTime)
         {
+            //  아이템 맵은 상자 대신 캡슐이 폭탄을 준다.
+            if (config.ItemsEnabled)
+            {
+                return;
+            }
             long start = world.GameplayStartTick;
             if (start == long.MaxValue || tick < start)
             {

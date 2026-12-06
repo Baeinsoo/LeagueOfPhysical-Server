@@ -98,6 +98,29 @@ namespace LOP
             {
                 message.Cracks.Add(new KnockbackCrackWire { Tile = pair.Key, Cracks = pair.Value.cracks, CollapseTick = pair.Value.collapseTick });
             }
+            foreach (var capsule in state.Capsules)
+            {
+                message.Capsules.Add(new KnockbackCapsuleWire
+                {
+                    Id = capsule.Id,
+                    X = capsule.Position.x,
+                    Z = capsule.Position.y,
+                    SpawnTick = capsule.SpawnTick,
+                    BrokenTick = capsule.BrokenTick == KnockbackCapsules.Unbroken ? -1 : capsule.BrokenTick,
+                });
+            }
+            foreach (var item in state.Items)
+            {
+                message.Items.Add(new KnockbackItemWire
+                {
+                    Id = item.Id,
+                    Kind = (int)item.Kind,
+                    X = item.Position.x,
+                    Z = item.Position.y,
+                    DropTick = item.DropTick,
+                    ExpireTick = item.ExpireTick,
+                });
+            }
             return message;
         }
     }

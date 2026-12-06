@@ -29,6 +29,8 @@ namespace LOP
         private readonly List<KnockbackBotShot> shots = new List<KnockbackBotShot>();
         private readonly List<KnockbackBotBody> enemiesOfBot = new List<KnockbackBotBody>();
         private readonly List<KnockbackBotShot> threatsOfBot = new List<KnockbackBotShot>();
+        private readonly List<Vector2> capsuleCenters = new List<Vector2>();
+        private readonly List<Vector2> takeableItems = new List<Vector2>();
 
         public KnockbackBotSystem(GameFramework.World.EntityRegistry registry, KnockbackWorld world,
                                   KnockbackMatchState state, KnockbackConfig config,
@@ -56,6 +58,8 @@ namespace LOP
                 return;
             }
             CollectShots();
+            capsuleCenters.Clear();
+            world.Capsules.CollectAliveCenters(tick, capsuleCenters);
 
             var zone = MountedArcheryZone.CircleAt(state.ZoneStages, tick, Vector2.zero, world.Floor.ZoneStartRadius);
             var next = zone;
@@ -73,6 +77,8 @@ namespace LOP
                 var position = transform.Position.ToUnity();
                 FilterByTeam(id, state.Team, bodies, shots, enemiesOfBot, threatsOfBot);
                 var gun = entity.Get<KnockbackGun>();
+                var loadout = entity.Get<KnockbackLoadout>();
+                CollectTakeableItems(tick, gun, loadout);
                 var view = new KnockbackBotView
                 {
                     SelfId = id,
@@ -93,6 +99,10 @@ namespace LOP
                     HasBomb = gun?.HasBomb ?? false,
                     CratePosition = state.Crate is { } crate && tick >= crate.LandTick ? crate.Position : (Vector2?)null,
                     WarningTileCenter = WarningTileUnder(position, tick),
+                    ShotRange = config.ShotRangeFor(loadout),
+                    SuperGauge = loadout?.SuperGauge ?? 0,
+                    Capsules = capsuleCenters,
+                    TakeableItems = takeableItems,
                 };
 
                 var command = BrainFor(id).Think(view);
@@ -101,6 +111,23 @@ namespace LOP
                 command.SequenceNumber = ++sequence;
                 sequences[id] = sequence;
                 inputBufferSystem.Enqueue(entity.Get<InputBuffer>(), tick, command);
+            }
+        }
+
+        //  이미 받을 수 없는 아이템(최대 스탯·찬 스킬 칸)은 서버 줍기와 같은 기준으로 뺀다 — 가 봐야 못 줍는다.
+        private void CollectTakeableItems(long tick, KnockbackGun gun, KnockbackLoadout loadout)
+        {
+            takeableItems.Clear();
+            if (loadout == null || gun == null)
+            {
+                return;
+            }
+            foreach (var item in state.Items)
+            {
+                if (tick >= item.DropTick && tick < item.ExpireTick && KnockbackItemRoll.CanTake(loadout, gun, item.Kind))
+                {
+                    takeableItems.Add(item.Position);
+                }
             }
         }
 

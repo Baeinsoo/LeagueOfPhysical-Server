@@ -1,0 +1,460 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace LOP.Tests
+{
+    public class KnockbackCapsuleSystemTests
+    {
+        const float Dt = 0.02f;
+        const long Start = 100;
+        //  물결 20·35·50·65초 = 1000·1750·2500·3250틱, 아이템 수명 12초 = 600틱
+        const long Wave1 = Start + 1000;
+        const long Wave4 = Start + 3250;
+
+        static KnockbackConfig MakeConfig(int itemsEnabled, float emptyChance = 0.2f) => new KnockbackConfig(120f, 6f, 10f, 32f, 2f, 0.5f, 5f, 21f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
+            new List<MountedArcheryZoneStageConfig>(), pillars: new KnockbackPillarLayout(4, 13f, 0.5f, 2f),
+            itemsEnabled: itemsEnabled, zoneRadiusScale: 1.39f, capsuleEmptyChance: emptyChance);
+
+        KnockbackConfig config;
+        GameFramework.World.EntityRegistry registry;
+        KnockbackMatchState state;
+        KnockbackWorld world;
+        KnockbackPillars pillars;
+        KnockbackCapsuleSystem system;
+
+        void Build(int itemsEnabled = 1, int seed = 7)
+        {
+            config = MakeConfig(itemsEnabled);
+            registry = new GameFramework.World.EntityRegistry();
+            var floor = config.CreateFloor();
+            world = new KnockbackWorld(registry, new GameFramework.World.WorldEventBuffer(), config.CreateMoveSystem(floor, null, 0), null,
+                floor, null, null, config) { GameplayStartTick = Start };
+            state = new KnockbackMatchState(world.Capsules);
+            pillars = new KnockbackPillars(config.Pillars, floor);
+            system = new KnockbackCapsuleSystem(state, config, world, registry, new System.Random(seed), pillars);
+        }
+
+        [SetUp]
+        public void SetUp() => Build();
+
+        GameFramework.World.Entity AddBody(string id, float x, float z, float y = 0f, bool loadout = true)
+        {
+            var e = new GameFramework.World.Entity(id);
+            e.Add(new GameFramework.World.Transform { Position = new System.Numerics.Vector3(x, y, z) });
+            e.Add(new GameFramework.World.Velocity());
+            e.Add(new KnockbackBody());
+            e.Add(new KnockbackGun(3));
+            if (loadout) e.Add(new KnockbackLoadout());
+            registry.Add(e);
+            state.Players.Add(id);
+            return e;
+        }
+
+        static void MoveTo(GameFramework.World.Entity e, Vector2 p, float y = 0f)
+            => e.Get<GameFramework.World.Transform>().Position = new System.Numerics.Vector3(p.x, y, p.y);
+
+        KnockbackLoadout LoadoutOf(string id) => registry.Get(id).Get<KnockbackLoadout>();
+
+        void DropItem(KnockbackItemKind kind, Vector2 at, long dropTick = Start, long expireTick = Start + 600)
+        {
+            //  뽑기를 거치지 않고 장부에 직접 넣는다 — 줍기 규칙만 본다.
+            var c = new KnockbackConfig(120f, 6f, 10f, 12f, 2f, 0.5f, 5f, 11f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
+                new List<MountedArcheryZoneStageConfig>(), itemsEnabled: 1, capsuleEmptyChance: 0f,
+                itemWeightSpeed: kind == KnockbackItemKind.Speed ? 1 : 0, itemWeightRange: kind == KnockbackItemKind.Range ? 1 : 0,
+                itemWeightAmmo: kind == KnockbackItemKind.Ammo ? 1 : 0, itemWeightOneUp: kind == KnockbackItemKind.OneUp ? 1 : 0,
+                itemWeightBomb: kind == KnockbackItemKind.Bomb ? 1 : 0);
+            int cap = state.AddCapsule(at, 0);
+            Assert.IsTrue(state.BreakCapsule(cap, dropTick - 1, new System.Random(1), c));
+            Assert.AreEqual(kind, state.Items[state.Items.Count - 1].Kind);
+            Assert.AreEqual(dropTick, state.Items[state.Items.Count - 1].DropTick);
+        }
+
+        [Test]
+        public void StartCapsules_SixAtGameplayStart()
+        {
+            system.Tick(Start - 1, Dt);
+            Assert.AreEqual(0, state.Capsules.Count);
+
+            system.Tick(Start, Dt);
+            Assert.AreEqual(6, state.Capsules.Count);
+            foreach (var c in state.Capsules) Assert.AreEqual(Start + 1, c.SpawnTick, "End 페이즈에 놓으니 다음 틱부터 있다");
+            Assert.AreEqual(6, world.Capsules.All.Count, "월드 목록에도 같이 들어간다");
+
+            system.Tick(Start + 1, Dt);
+            Assert.AreEqual(6, state.Capsules.Count, "시작 캡슐은 한 번만");
+        }
+
+        [Test]
+        public void StartCapsules_RespectPillarAndSpacingAndFloor()
+        {
+            for (int seed = 0; seed < 30; seed++)
+            {
+                Build(1, seed);
+                system.Tick(Start, Dt);
+                Assert.AreEqual(6, state.Capsules.Count, $"seed {seed}");
+                AssertPlacementRules(Start);
+            }
+        }
+
+        void AssertPlacementRules(long tick)
+        {
+            var standing = new List<Vector2>();
+            pillars.CollectStanding(tick, standing);
+            for (int i = 0; i < state.Capsules.Count; i++)
+            {
+                var a = state.Capsules[i];
+                Assert.IsTrue(world.Floor.IsSolid(a.Position.x, a.Position.y, tick), "설 수 있는 칸");
+                foreach (var p in standing) Assert.GreaterOrEqual((p - a.Position).magnitude, 2f - 1e-4f, "기둥 2 m 밖");
+                for (int j = i + 1; j < state.Capsules.Count; j++)
+                {
+                    var b = state.Capsules[j];
+                    if (a.BrokenTick <= tick || b.BrokenTick <= tick) continue;
+                    Assert.GreaterOrEqual((a.Position - b.Position).magnitude, 1.6f - 1e-4f, "서로 1.6 m 밖");
+                }
+            }
+        }
+
+        [Test]
+        public void Capsules_NotPlacedOnStandingBodies()
+        {
+            //  3 m 간격 격자로 몸을 깔아 두면 몸을 안 보는 배치는 거의 반드시 몸 위에 놓는다.
+            float clear = config.CapsuleRadius + 0.6f; // 몸 반지름
+            for (int seed = 0; seed < 10; seed++)
+            {
+                Build(1, seed);
+                var bodies = new List<Vector2>();
+                int n = 0;
+                for (float x = -30f; x <= 30f; x += 3f)
+                for (float z = -30f; z <= 30f; z += 3f)
+                {
+                    AddBody($"b{n++}", x, z);
+                    bodies.Add(new Vector2(x, z));
+                }
+                system.Tick(Start, Dt);
+                system.Tick(Wave1, Dt);
+                Assert.Greater(state.Capsules.Count, 0, $"seed {seed}: 빈자리는 있다");
+                foreach (var c in state.Capsules)
+                foreach (var b in bodies)
+                    Assert.GreaterOrEqual((c.Position - b).magnitude, clear - 1e-4f, $"seed {seed}: 몸 위에 놓지 않는다");
+            }
+        }
+
+        [Test]
+        public void StartCapsules_SameSeedSamePlaces()
+        {
+            Build(1, 5);
+            system.Tick(Start, Dt);
+            var first = new List<Vector2>();
+            foreach (var c in state.Capsules) first.Add(c.Position);
+
+            Build(1, 5);
+            system.Tick(Start, Dt);
+            for (int i = 0; i < first.Count; i++) Assert.AreEqual(first[i], state.Capsules[i].Position);
+        }
+
+        [Test]
+        public void Waves_TwoEachAt20_35_50_65()
+        {
+            system.Tick(Start, Dt);
+            int baseCount = state.Capsules.Count;
+
+            system.Tick(Wave1 - 1, Dt);
+            Assert.AreEqual(baseCount, state.Capsules.Count);
+            system.Tick(Wave1, Dt);
+            Assert.AreEqual(baseCount + 2, state.Capsules.Count);
+            system.Tick(Wave1 + 1, Dt);
+            Assert.AreEqual(baseCount + 2, state.Capsules.Count, "한 물결은 한 번");
+
+            system.Tick(Start + 1750, Dt);
+            system.Tick(Start + 2500, Dt);
+            system.Tick(Wave4, Dt);
+            Assert.AreEqual(baseCount + 8, state.Capsules.Count);
+            Assert.AreEqual(Wave4 + 1, state.Capsules[state.Capsules.Count - 1].SpawnTick);
+
+            system.Tick(Wave4 + 750, Dt);
+            system.Tick(Wave4 + 2000, Dt);
+            Assert.AreEqual(baseCount + 8, state.Capsules.Count, "65초 뒤엔 더 없다");
+        }
+
+        [Test]
+        public void Waves_InsideRevealedNextCircle()
+        {
+            system.Tick(Start, Dt);
+            var center = new Vector2(5f, 0f);
+            state.AddZoneStage(new ZoneStage(1, Start, Start + 300, Start + 900, Vector2.zero, 12f, center, 4f, 0f));
+            int before = state.Capsules.Count;
+            system.Tick(Wave1, Dt);
+            Assert.AreEqual(before + 2, state.Capsules.Count);
+            for (int i = before; i < state.Capsules.Count; i++)
+            {
+                Assert.LessOrEqual((state.Capsules[i].Position - center).magnitude, 4f, "다음 원 안");
+            }
+        }
+
+        [Test]
+        public void NoCapsulesWhenItemsDisabled()
+        {
+            Build(0);
+            system.Tick(Start, Dt);
+            system.Tick(Wave1, Dt);
+            system.Tick(Wave4, Dt);
+            Assert.AreEqual(0, state.Capsules.Count);
+            Assert.AreEqual(0, state.Version);
+        }
+
+        [Test]
+        public void CrateOffWhenItemsEnabled()
+        {
+            var crate = new KnockbackCrateSystem(state, config, world, registry, new System.Random(1), pillars);
+            crate.Tick(Start + 1000, Dt);
+            crate.Tick(Start + 2000, Dt);
+            Assert.IsFalse(state.Crate.HasValue);
+
+            //  양성 대조 — 아이템이 꺼진 맵에선 상자가 나온다.
+            Build(0);
+            var crate2 = new KnockbackCrateSystem(state, config, world, registry, new System.Random(1), pillars);
+            crate2.Tick(Start + 1000, Dt);
+            Assert.IsTrue(state.Crate.HasValue);
+        }
+
+        [Test]
+        public void BreakCapsule_RecordsNextTickAndDropsItemAtCapsule()
+        {
+            var always = new KnockbackConfig(120f, 6f, 10f, 12f, 2f, 0.5f, 5f, 11f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
+                new List<MountedArcheryZoneStageConfig>(), itemsEnabled: 1, capsuleEmptyChance: 0f);
+            int id = state.AddCapsule(new Vector2(3f, 4f), 50);
+            int version = state.Version;
+
+            Assert.IsTrue(state.BreakCapsule(id, 200, new System.Random(3), always));
+            Assert.Greater(state.Version, version);
+            Assert.AreEqual(201L, state.Capsules[0].BrokenTick);
+            Assert.IsTrue(world.Capsules.IsAlive(id, 200), "깨진 틱 전엔 월드가 아직 막는다(되감기)");
+            Assert.IsFalse(world.Capsules.IsAlive(id, 201));
+            Assert.AreEqual(1, state.Items.Count);
+            Assert.AreEqual(new Vector2(3f, 4f), state.Items[0].Position);
+            Assert.AreEqual(201L, state.Items[0].DropTick);
+            Assert.AreEqual(201L + 600, state.Items[0].ExpireTick);
+
+            Assert.IsFalse(state.BreakCapsule(id, 202, new System.Random(3), always), "두 번 깨지 않는다");
+            Assert.AreEqual(1, state.Items.Count);
+        }
+
+        [Test]
+        public void BreakCapsule_EmptyRoll_NoItem()
+        {
+            var never = new KnockbackConfig(120f, 6f, 10f, 12f, 2f, 0.5f, 5f, 11f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
+                new List<MountedArcheryZoneStageConfig>(), itemsEnabled: 1, capsuleEmptyChance: 1f);
+            int id = state.AddCapsule(Vector2.zero, 0);
+            Assert.IsTrue(state.BreakCapsule(id, 10, new System.Random(3), never));
+            Assert.AreEqual(0, state.Items.Count);
+            Assert.AreEqual(11L, state.Capsules[0].BrokenTick);
+        }
+
+        [Test]
+        public void Pickup_NearestStandingBody()
+        {
+            system.Tick(Start, Dt);
+            var near = AddBody("near", 0f, 0f);
+            var far = AddBody("far", 0f, 0f);
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f));
+            MoveTo(near, new Vector2(8.3f, 0f));
+            MoveTo(far, new Vector2(8.6f, 0f));
+            system.Tick(Start + 1, Dt);
+            Assert.AreEqual(1, LoadoutOf("near").SpeedLevel);
+            Assert.AreEqual(0, LoadoutOf("far").SpeedLevel);
+            Assert.AreEqual(0, state.Items.Count);
+        }
+
+        [Test]
+        public void Pickup_TieGoesToLowerId_AndRadiusEdge()
+        {
+            system.Tick(Start, Dt);
+            var b = AddBody("b", 0f, 0f);
+            var a = AddBody("a", 0f, 0f);
+            DropItem(KnockbackItemKind.Range, new Vector2(8f, 0f));
+            MoveTo(a, new Vector2(8.96f, 0f));
+            MoveTo(b, new Vector2(8.96f, 0f));
+            system.Tick(Start + 1, Dt);
+            Assert.AreEqual(1, state.Items.Count, "0.96 m는 줍기 반경 0.95 밖");
+            MoveTo(a, new Vector2(8.5f, 0f));
+            MoveTo(b, new Vector2(7.5f, 0f));
+            system.Tick(Start + 2, Dt);
+            Assert.AreEqual(1, LoadoutOf("a").RangeLevel, "거리가 같으면 id가 앞선 쪽");
+            Assert.AreEqual(0, LoadoutOf("b").RangeLevel);
+        }
+
+        [Test]
+        public void Pickup_SkipsMaxedStat()
+        {
+            system.Tick(Start, Dt);
+            var a = AddBody("a", 8f, 0f);
+            var b = AddBody("b", 9f, 0f);
+            LoadoutOf("a").SpeedLevel = KnockbackLoadout.MaxSpeedLevel;
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f));
+            system.Tick(Start + 1, Dt);
+            Assert.AreEqual(KnockbackLoadout.MaxSpeedLevel, LoadoutOf("a").SpeedLevel);
+            Assert.AreEqual(1, state.Items.Count, "받을 수 없으면 아이템은 남는다");
+
+            MoveTo(b, new Vector2(8.5f, 0f));
+            system.Tick(Start + 2, Dt);
+            Assert.AreEqual(1, LoadoutOf("b").SpeedLevel, "다른 사람 몫");
+            Assert.AreEqual(0, state.Items.Count);
+        }
+
+        [Test]
+        public void Pickup_SkipsFullSkillSlot()
+        {
+            system.Tick(Start, Dt);
+            var a = AddBody("a", 8f, 0f);
+            a.Get<KnockbackGun>().HasBomb = true;
+            DropItem(KnockbackItemKind.OneUp, new Vector2(8f, 0f));
+            system.Tick(Start + 1, Dt);
+            Assert.IsFalse(LoadoutOf("a").OneUp);
+            Assert.AreEqual(1, state.Items.Count);
+
+            a.Get<KnockbackGun>().HasBomb = false;
+            system.Tick(Start + 2, Dt);
+            Assert.IsTrue(LoadoutOf("a").OneUp, "양성 대조 - 칸이 비면 줍는다");
+            Assert.AreEqual(0, state.Items.Count);
+        }
+
+        [Test]
+        public void Pickup_BombSetsHasBombAndAmmoFillsGun()
+        {
+            system.Tick(Start, Dt);
+            var a = AddBody("a", 8f, 0f);
+            a.Get<KnockbackGun>().Ammo = 1;
+            DropItem(KnockbackItemKind.Bomb, new Vector2(8f, 0f));
+            DropItem(KnockbackItemKind.Ammo, new Vector2(8.2f, 0f));
+            system.Tick(Start + 1, Dt);
+            Assert.IsTrue(a.Get<KnockbackGun>().HasBomb);
+            Assert.AreEqual(1, LoadoutOf("a").AmmoBonus);
+            Assert.AreEqual(2, a.Get<KnockbackGun>().Ammo);
+        }
+
+        [Test]
+        public void Pickup_NotWhileFlying_FallingOrEliminated()
+        {
+            system.Tick(Start, Dt);
+            var a = AddBody("a", 8f, 0f);
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f));
+            a.Get<KnockbackBody>().KnockbackEndTick = Start + 10;
+            system.Tick(Start + 5, Dt);
+            Assert.AreEqual(0, LoadoutOf("a").SpeedLevel, "날아가는 중");
+
+            MoveTo(a, new Vector2(8f, 0f), -1f);
+            a.Get<KnockbackBody>().KnockbackEndTick = 0;
+            system.Tick(Start + 6, Dt);
+            Assert.AreEqual(0, LoadoutOf("a").SpeedLevel, "떨어지는 중");
+
+            MoveTo(a, new Vector2(8f, 0f));
+            state.EliminatedTick["a"] = Start;
+            system.Tick(Start + 7, Dt);
+            Assert.AreEqual(0, LoadoutOf("a").SpeedLevel, "탈락");
+
+            state.EliminatedTick.Remove("a");
+            system.Tick(Start + 8, Dt);
+            Assert.AreEqual(1, LoadoutOf("a").SpeedLevel, "양성 대조 - 서 있으면 줍는다");
+        }
+
+        [Test]
+        public void Pickup_NotBeforeDropTick()
+        {
+            system.Tick(Start, Dt);
+            var a = AddBody("a", 8f, 0f);
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f), dropTick: Start + 10, expireTick: Start + 610);
+            system.Tick(Start + 9, Dt);
+            Assert.AreEqual(0, LoadoutOf("a").SpeedLevel);
+            system.Tick(Start + 10, Dt);
+            Assert.AreEqual(1, LoadoutOf("a").SpeedLevel);
+        }
+
+        [Test]
+        public void Item_ExpiresAfter12s()
+        {
+            system.Tick(Start, Dt);
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f), Start + 1, Start + 601);
+            system.Tick(Start + 600, Dt);
+            Assert.AreEqual(1, state.Items.Count);
+            int version = state.Version;
+            system.Tick(Start + 601, Dt);
+            Assert.AreEqual(0, state.Items.Count);
+            Assert.Greater(state.Version, version);
+        }
+
+        [Test]
+        public void Item_RemovedWhenFloorGone()
+        {
+            system.Tick(Start, Dt);
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f), Start + 1, Start + 601);
+            system.Tick(Start + 2, Dt);
+            Assert.AreEqual(1, state.Items.Count);
+
+            int tile = world.Floor.TileIndexAt(8f, 0f);
+            Assert.GreaterOrEqual(tile, 0);
+            world.Floor.SetCollapseTick(tile, Start + 3);
+            system.Tick(Start + 3, Dt);
+            Assert.AreEqual(0, state.Items.Count);
+        }
+
+        [Test]
+        public void ItemsDisabled_PickupDoesNothing()
+        {
+            Build(0);
+            var a = AddBody("a", 8f, 0f);
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f));
+            system.Tick(Start + 1, Dt);
+            Assert.AreEqual(0, LoadoutOf("a").SpeedLevel);
+        }
+
+        [Test]
+        public void Broadcast_IncludesCapsulesAndItems()
+        {
+            int a = state.AddCapsule(new Vector2(1f, 2f), 100);
+            int b = state.AddCapsule(new Vector2(-3f, 4f), 120);
+            DropItem(KnockbackItemKind.Bomb, new Vector2(-3f, 4f), 301, 901);
+            state.BreakCapsule(a, 300, new System.Random(1), config);
+
+            var wire = KnockbackStateBroadcastSystem.ToWire(state, registry);
+            Assert.AreEqual(state.Capsules.Count, wire.Capsules.Count);
+            Assert.AreEqual(1f, wire.Capsules[0].X);
+            Assert.AreEqual(2f, wire.Capsules[0].Z);
+            Assert.AreEqual(100L, wire.Capsules[0].SpawnTick);
+            Assert.AreEqual(301L, wire.Capsules[0].BrokenTick, "깨진 캡슐은 깨진 틱이 실린다");
+            int last = wire.Capsules.Count - 1;
+            Assert.AreEqual(-1L, wire.Capsules[1].BrokenTick, "안 깨진 건 -1");
+            Assert.GreaterOrEqual(wire.Items.Count, 1);
+            Assert.AreEqual((int)KnockbackItemKind.Bomb, wire.Items[0].Kind);
+            Assert.AreEqual(-3f, wire.Items[0].X);
+            Assert.AreEqual(301L, wire.Items[0].DropTick);
+            Assert.AreEqual(901L, wire.Items[0].ExpireTick);
+        }
+
+        [Test]
+        public void StateVersionBumps_WhenCapsulesAndItemsChange()
+        {
+            system.Tick(Start, Dt);
+            int v = state.Version;
+            Assert.Greater(v, 0, "시작 캡슐이 생기면 판본이 오른다");
+            var a = AddBody("a", 8f, 0f);
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f));
+            int v2 = state.Version;
+            system.Tick(Start + 1, Dt);
+            Assert.Greater(state.Version, v2, "줍기도 판본을 올린다");
+        }
+
+        [Test]
+        public void CreatorAddsLoadoutOnlyOnItemMaps()
+        {
+            foreach (var enabled in new[] { 1, 0 })
+            {
+                var cfg = MakeConfig(enabled);
+                var reg = new GameFramework.World.EntityRegistry();
+                var creator = new KnockbackPlayerCreator(reg, cfg);
+                creator.Create(new CharacterCreationData { entityId = "x", visualId = "v", maxHP = 1, currentHP = 1 });
+                Assert.AreEqual(enabled == 1, reg.Get("x").Get<KnockbackLoadout>() != null);
+            }
+        }
+    }
+}

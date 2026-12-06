@@ -28,12 +28,18 @@ namespace LOP
         private readonly HashSet<(string, long)> exploded = new HashSet<(string, long)>();
         private readonly List<KnockbackShot> bombScratch = new List<KnockbackShot>();
         private readonly List<GameFramework.World.WorldEvent> events = new List<GameFramework.World.WorldEvent>();
+        private readonly List<(int id, Vector2 position)> aliveCapsules = new List<(int, Vector2)>();
+        private readonly List<(KnockbackShot shot, int capsuleId, Vector2 point)> capsuleHits = new List<(KnockbackShot, int, Vector2)>();
+        private readonly List<(KnockbackShot shot, int capsuleId, Vector2 point)> capsuleHitScratch = new List<(KnockbackShot, int, Vector2)>();
+        //  캡슐 뽑기 난수. 판 씨앗에서 따로 나눈 것이라 캡슐 일정(CapsuleSystem)의 난수와 섞이지 않는다.
+        private readonly System.Random random;
 
         public KnockbackHitSystem(KnockbackWorld world, GameFramework.World.EntityRegistry registry,
                                   KnockbackMatchState state, KnockbackConfig config,
                                   GameFramework.World.IEventSink eventSink, KnockbackPillars pillars,
-                                  float tickInterval = 0.02f)
+                                  float tickInterval = 0.02f, System.Random random = null)
         {
+            this.random = random ?? new System.Random(0x48495453);
             this.world = world;
             this.registry = registry;
             this.state = state;
@@ -50,6 +56,7 @@ namespace LOP
             var shots = world.Shots.Shots;
             var hits = hitScratch;
             hits.Clear();
+            capsuleHits.Clear();
             var single = singleShot;
             for (int i = 0; i < shots.Count; i++)
             {
@@ -64,7 +71,11 @@ namespace LOP
                     }
                 }
                 single[0] = shots[i];
-                hits.AddRange(KnockbackHits.Find(single, shotTargets, standingPillars, pillars.Radius, tick, config, tickInterval));
+                float capsuleRadius = world.Capsules.Radius;
+                hits.AddRange(KnockbackHits.Find(single, shotTargets, standingPillars, pillars.Radius, aliveCapsules, capsuleRadius, tick, config, tickInterval));
+                //  캡슐이 몸보다 먼저 닿으면 그 캡슐이 깨지고, 위 Find는 그 몸을 맞힌 것으로 치지 않는다.
+                KnockbackHits.FindCapsuleHits(single, shotTargets, standingPillars, pillars.Radius, aliveCapsules, capsuleRadius, tick, config, tickInterval, capsuleHitScratch);
+                capsuleHits.AddRange(capsuleHitScratch);
             }
             return hits;
         }
@@ -97,7 +108,7 @@ namespace LOP
             }
 
             at = to;
-            return config.ShotSpeed * (tick - shot.FireTick) * tickInterval >= config.ShotRange;
+            return shot.ReachedRangeEnd(tick, config.ShotSpeed, config.ShotRange, tickInterval);
         }
 
         //  터진 자리의 반경 안 상대를 밀고, 막타 크레딧과 그림용 사건을 남긴다. 직접 맞힌 몸도 여기서 한 번만 민다.
@@ -123,10 +134,26 @@ namespace LOP
                 KnockbackRules.ApplyHit(body, velocity, direction, tick, config, tickInterval);
                 state.Credit.RecordShotHit(id, shot.ShooterId, tick);
                 events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, id));
+                KnockbackSuperSystem.AddGauge(registry.Get(shot.ShooterId), config.SuperGainBomb);
+                KnockbackSuperSystem.AddGauge(victim, config.SuperGainHurt);
             }
 
+            BreakCapsulesWithin(center, config.BlastRadius, tick);
             world.RemoveShot(shot.ShooterId, shot.FireTick);
             events.Add(new KnockbackBlastEvent(shot.ShooterId, center, tick));
+        }
+
+        //  터진 자리 반경 안(캡슐 원이 걸치면 포함) 캡슐을 모두 깬다.
+        private void BreakCapsulesWithin(Vector2 center, float radius, long tick)
+        {
+            float reach = radius + world.Capsules.Radius;
+            for (int i = 0; i < aliveCapsules.Count; i++)
+            {
+                if ((aliveCapsules[i].position - center).sqrMagnitude <= reach * reach)
+                {
+                    state.BreakCapsule(aliveCapsules[i].id, tick, random, config);
+                }
+            }
         }
 
         //  사람·기둥에 안 막히고 사거리 끝까지 간 보통 탄은 그 끝 칸에 금을 낸다. 폭탄은 거기서 터지므로 금이 없다.
@@ -138,7 +165,7 @@ namespace LOP
             {
                 if (shot.IsBomb || tick < shot.FireTick
                     || shot.IsSpent(tick, config.ShotSpeed, config.ShotRange, tickInterval)
-                    || config.ShotSpeed * (tick - shot.FireTick) * tickInterval < config.ShotRange)
+                    || shot.ReachedRangeEnd(tick, config.ShotSpeed, config.ShotRange, tickInterval) == false)
                 {
                     continue;
                 }
@@ -204,11 +231,27 @@ namespace LOP
             }
 
             pillars.CollectStanding(tick, standingPillars);
+            world.Capsules.CollectAlive(tick, aliveCapsules);
             var hits = FindHits(tick);
 
             events.Clear();
             //  터진 폭탄 탄은 여기 적어 두어 같은 틱에 두 번 터지지 않게 한다.
             exploded.Clear();
+
+            //  몸보다 먼저 캡슐에 닿은 탄: 캡슐을 깨고 탄은 끝난다. 폭탄이면 닿은 자리에서 터진다(터짐이 반경 안 캡슐도 깬다).
+            foreach (var (shot, capsuleId, point) in capsuleHits)
+            {
+                state.BreakCapsule(capsuleId, tick, random, config);
+                if (shot.IsBomb)
+                {
+                    Explode(shot, point, tick);
+                    exploded.Add((shot.ShooterId, shot.FireTick));
+                }
+                else
+                {
+                    world.RemoveShot(shot.ShooterId, shot.FireTick);
+                }
+            }
             foreach (var (shot, victimId) in hits)
             {
                 if (shot.IsBomb)
@@ -238,6 +281,8 @@ namespace LOP
                 world.RemoveShot(shot.ShooterId, shot.FireTick);
                 state.Credit.RecordShotHit(victimId, shot.ShooterId, tick);
                 events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, victimId));
+                KnockbackSuperSystem.AddGauge(registry.Get(shot.ShooterId), config.SuperGainHit);
+                KnockbackSuperSystem.AddGauge(victim, config.SuperGainHurt);
             }
 
             //  몸을 못 맞힌 폭탄도 기둥에 막히거나 사거리 끝에 닿으면 그 자리에서 터진다.

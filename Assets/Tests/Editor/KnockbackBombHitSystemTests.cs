@@ -30,7 +30,7 @@ namespace LOP.Tests
             registry = new GameFramework.World.EntityRegistry();
             state = new KnockbackMatchState();
             sink = new FakeSink();
-            world = new KnockbackWorld(registry, new GameFramework.World.WorldEventBuffer(), null, null,
+            world = new KnockbackWorld(registry, new GameFramework.World.WorldEventBuffer(), C.CreateMoveSystem(C.CreateFloor(), null, 0), null,
                 C.CreateFloor(), null, null, C) { GameplayStartTick = 0 };
             system = new KnockbackHitSystem(world, registry, state, C, sink, new KnockbackPillars(KnockbackPillarLayout.None, C.CreateFloor()), Dt);
             AddBody("a", 0f, 0f);

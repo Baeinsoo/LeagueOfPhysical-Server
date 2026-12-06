@@ -33,6 +33,10 @@ namespace LOP
             worldEntity.Add(new GameFramework.World.Health(creationData.maxHP) { Current = creationData.currentHP });
             worldEntity.Add(new KnockbackGun(config.AmmoMax));
             worldEntity.Add(new KnockbackBody());
+            if (config.ItemsEnabled)
+            {
+                worldEntity.Add(new KnockbackLoadout());
+            }
             worldEntity.Add(new GameFramework.World.GroundState { IsGrounded = true });
 
             // 이 몸이 누구 것인지. 서버 공용 시스템들이 이걸로 엔티티→유저→세션을 찾는다.

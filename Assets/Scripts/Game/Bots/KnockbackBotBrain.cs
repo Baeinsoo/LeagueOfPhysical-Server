@@ -59,6 +59,13 @@ namespace LOP
         public Vector2? CratePosition;
         //  내가 선 칸이 곧 무너질 예정(깜박이는 중)이면 그 칸의 가운데. 아니면 null.
         public Vector2? WarningTileCenter;
+        //  내 탄이 실제로 가는 거리(사거리 스탯 포함). 0이면 설정 사거리.
+        public float ShotRange;
+        public int SuperGauge;
+        //  살아 있는 캡슐 자리(아이템 맵만).
+        public IReadOnlyList<Vector2> Capsules;
+        //  내가 지금 주울 수 있는 떨어진 아이템 자리(최대 스탯·찬 스킬 칸 때문에 못 받는 것은 뺀다).
+        public IReadOnlyList<Vector2> TakeableItems;
     }
 
     /// <summary>
@@ -72,6 +79,10 @@ namespace LOP
         const float DodgeDistance = 1.3f;
         //  이 안의 상자만 집으러 간다.
         const float CrateChaseDistance = 6f;
+        //  적이 사거리 밖일 때 이 안의 캡슐을 쏜다 / 이 안의 줍을 수 있는 아이템으로 간다 / 이 안에 적이 있으면 필살기.
+        const float CapsuleShootDistance = 7f;
+        const float ItemChaseDistance = 8f;
+        const float SuperUseDistance = 2.8f;
 
         readonly System.Random rng;
         readonly float reactionSeconds;
@@ -117,10 +128,10 @@ namespace LOP
 
             //  하나만 고르지 않고 섞는다 — 갈림길마다 틱 단위로 갈아타면 몸이 떨린다.
             Vector2 move = Dodge(view) + Inward(view) + LeaveWarningTile(view);
-            if (CrateGoal(view) is Vector2 crate)
+            if ((CrateGoal(view) ?? ItemGoal(view)) is Vector2 pickup)
             {
                 //  피하기·가장자리보다 약하고 적과의 거리 유지보다 앞선다.
-                move += (crate - view.Position).normalized * 1.2f;
+                move += (pickup - view.Position).normalized * 1.2f;
             }
             else if (target.HasValue)
             {
@@ -134,11 +145,61 @@ namespace LOP
             command.Horizontal = move.x;
             command.Vertical = move.y;
 
-            if (target.HasValue && distance <= view.Config.ShotRange)
+            float range = view.ShotRange > 0f ? view.ShotRange : view.Config.ShotRange;
+            if (target.HasValue && distance <= range)
             {
                 TryFire(view, target.Value, distance, command);
             }
+            else if (NearestCapsule(view, Mathf.Min(CapsuleShootDistance, range)) is Vector2 capsule)
+            {
+                //  쏠 적이 없으면 가까운 캡슐을 깨서 아이템을 노린다.
+                FireAt(view, capsule, command);
+            }
+
+            if (WantsSuper(view))
+            {
+                command.Super = true;
+            }
             return command;
+        }
+
+        static bool WantsSuper(KnockbackBotView view)
+        {
+            if (view.SuperGauge < KnockbackLoadout.MaxSuperGauge || view.Falling || view.Tick < view.KnockbackEndTick || view.Enemies == null)
+            {
+                return false;
+            }
+            foreach (var enemy in view.Enemies)
+            {
+                if (enemy.Id != view.SelfId && Vector2.Distance(enemy.Position, view.Position) <= SuperUseDistance)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static Vector2? NearestCapsule(KnockbackBotView view, float within)
+            => Nearest(view.Capsules, view.Position, within);
+
+        static Vector2? ItemGoal(KnockbackBotView view)
+            => view.Tick < view.KnockbackEndTick ? null : Nearest(view.TakeableItems, view.Position, ItemChaseDistance);
+
+        static Vector2? Nearest(IReadOnlyList<Vector2> points, Vector2 from, float within)
+        {
+            if (points == null) return null;
+            Vector2? best = null;
+            float bestDistance = within;
+            foreach (var point in points)
+            {
+                float d = Vector2.Distance(point, from);
+                if (d <= bestDistance)
+                {
+                    bestDistance = d;
+                    best = point;
+                }
+            }
+            return best;
         }
 
         //  집으러 갈 상자 자리. 날려지는 중이거나 이미 폭탄을 들었거나 너무 멀면 null.
@@ -249,6 +310,13 @@ namespace LOP
 
         void TryFire(KnockbackBotView view, KnockbackBotBody enemy, float distance, InputCommand command)
         {
+            //  탄이 도착하는 동안 적이 걸어갈 만큼 앞을 겨눈다(얼마나 믿고 앞지를지는 봇마다 다르다).
+            var aimPoint = enemy.Position + enemy.Velocity * (distance / view.Config.ShotSpeed) * lead;
+            FireAt(view, aimPoint, command);
+        }
+
+        void FireAt(KnockbackBotView view, Vector2 aimPoint, InputCommand command)
+        {
             long interval = Math.Max(1, Mathf.RoundToInt(fireIntervalSeconds / view.TickInterval));
             if (nextFireTick == long.MinValue)
             {
@@ -261,8 +329,6 @@ namespace LOP
             if (view.Tick < view.KnockbackEndTick || view.Falling) return;
             if (view.Ammo < 1 || view.Tick < view.CooldownEndTick) return;
 
-            //  탄이 도착하는 동안 적이 걸어갈 만큼 앞을 겨눈다(얼마나 믿고 앞지를지는 봇마다 다르다).
-            var aimPoint = enemy.Position + enemy.Velocity * (distance / view.Config.ShotSpeed) * lead;
             var to = aimPoint - view.Position;
             float yaw = Mathf.Atan2(to.x, to.y) + (float)(rng.NextDouble() + rng.NextDouble() - 1.0) * aimError;
             command.Fire = true;

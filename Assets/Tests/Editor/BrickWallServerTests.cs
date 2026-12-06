@@ -357,11 +357,19 @@ namespace LOP.Tests
             f.Clock.LastTick = endTick;
             Assert.IsTrue(f.Rule.IsMatchOver);
 
-            // 러너가 실제로 쓰는 판정. 출발 틱은 MatchStartSystem.StartTick(= 월드 GameplayStartTick과 같은 값)이다.
+            // 러너가 쓰는 판정(LOPRunner.ShouldForceEnd)에 러너가 읽는 출발 틱 — MatchStartSystem이 world.GameplayStartTick에 꽂는 값 — 과
+            // 룰의 제한 시간을 그대로 넣고, 틱을 하나씩 올리며 처음 참이 되는 틱을 관찰한다(식을 시험 안에서 다시 계산하지 않는다).
             long duration = f.Rule.MatchDurationTicks;
-            long firstForceTick = gameplayStart + duration + 1;
-            Assert.IsTrue(LOPRunner.ShouldForceEnd(duration, true, firstForceTick, gameplayStart));
-            Assert.IsFalse(LOPRunner.ShouldForceEnd(duration, true, firstForceTick - 1, gameplayStart), "한 틱 전엔 강제 종료 아님");
+            long runnerStart = world.GameplayStartTick;
+            long firstForceTick = -1;
+            for (long t = runnerStart; t <= runnerStart + duration + 10; t++)
+            {
+                if (!LOPRunner.ShouldForceEnd(duration, true, t, runnerStart)) continue;
+                firstForceTick = t;
+                break;
+            }
+            Assert.Greater(firstForceTick, 0, "강제 종료 틱이 관찰된다");
+            Assert.IsFalse(LOPRunner.ShouldForceEnd(duration, false, firstForceTick, runnerStart), "진행 중이 아니면 강제 종료 아님");
             Assert.AreEqual(351, firstForceTick - endTick, "강제 종료는 자연스러운 끝보다 351틱 뒤(여유 350 + 초과 판정 1)");
         }
 

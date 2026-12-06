@@ -31,7 +31,15 @@ namespace LOP
                 c.Resolve<KnockbackMatchState>(),
                 c.Resolve<KnockbackConfig>(),
                 c.Resolve<GameFramework.World.IEventSink>(),
-                c.Resolve<KnockbackPillars>()), Lifetime.Singleton);
+                c.Resolve<KnockbackPillars>(),
+                random: new System.Random(unchecked((int)c.Resolve<IMatchSeed>().Value ^ 0x48495453))), Lifetime.Singleton);
+            builder.Register(c => new KnockbackSuperSystem(
+                c.Resolve<KnockbackWorld>(),
+                c.Resolve<GameFramework.World.EntityRegistry>(),
+                c.Resolve<KnockbackMatchState>(),
+                c.Resolve<KnockbackConfig>(),
+                c.Resolve<GameFramework.World.IEventSink>(),
+                new System.Random(unchecked((int)c.Resolve<IMatchSeed>().Value ^ 0x53555052))), Lifetime.Singleton);
             builder.Register(c => new KnockbackZoneSystem(
                 c.Resolve<KnockbackMatchState>(),
                 c.Resolve<KnockbackConfig>(),
@@ -73,6 +81,8 @@ namespace LOP
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackChainCreditSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackHitSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackFallSystem>());
+                //  필살기는 맞음·떨어짐 뒤에: 그 틱에 날려졌거나 떨어지기 시작한 사람의 든 필살기를 같은 틱에 취소한다.
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackSuperSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackZoneSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackCrateSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<KnockbackCapsuleSystem>());

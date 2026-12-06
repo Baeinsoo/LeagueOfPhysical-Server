@@ -366,5 +366,104 @@ namespace LOP.Tests
             view.CratePosition = new Vector2(14f, 0f);
             Assert.Less(Brain().Think(view).Horizontal, 0f);
         }
+
+        [Test]
+        public void Bot_ShootsCapsuleWhenNoEnemyInRange()
+        {
+            //  적은 사거리(18) 밖, 캡슐은 +x 4 m — 발사 간격이 지나면 캡슐 쪽(90도)으로 쏜다.
+            var enemies = new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(0f, 40f), Vector2.zero) };
+            var brain = Brain();
+            InputCommand fire = null;
+            for (int i = 0; i < 100 && fire == null; i++)
+            {
+                var view = View(Vector2.zero, 1000 + i, enemies);
+                view.Capsules = new List<Vector2> { new Vector2(4f, 0f) };
+                var command = brain.Think(view);
+                if (command.Fire) fire = command;
+            }
+            Assert.IsNotNull(fire, "캡슐을 쏜다");
+            Assert.AreEqual(90f, fire.AimYaw, 9f);
+        }
+
+        [Test]
+        public void Bot_PrefersEnemyOverCapsuleWhenEnemyInRange()
+        {
+            var enemies = new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(0f, 10f), Vector2.zero) };
+            var brain = Brain();
+            InputCommand fire = null;
+            for (int i = 0; i < 100 && fire == null; i++)
+            {
+                var view = View(Vector2.zero, 1000 + i, enemies);
+                view.Capsules = new List<Vector2> { new Vector2(4f, 0f) };
+                var command = brain.Think(view);
+                if (command.Fire) fire = command;
+            }
+            Assert.AreEqual(0f, fire.AimYaw, 9f, "적이 사거리 안이면 적이 먼저");
+        }
+
+        [Test]
+        public void Bot_DoesNotShootCapsuleBeyond7m()
+        {
+            var brain = Brain();
+            for (int i = 0; i < 100; i++)
+            {
+                var view = View(Vector2.zero, 1000 + i);
+                view.Capsules = new List<Vector2> { new Vector2(9f, 0f) };
+                Assert.IsFalse(brain.Think(view).Fire);
+            }
+        }
+
+        [Test]
+        public void Bot_WalksToTakeableItem()
+        {
+            var view = View(Vector2.zero);
+            view.TakeableItems = new List<Vector2> { new Vector2(6f, 0f) };
+            var command = Brain().Think(view);
+            Assert.Greater(command.Horizontal, 0.9f);
+
+            view.TakeableItems = new List<Vector2> { new Vector2(12f, 0f) };
+            Assert.AreEqual(0f, Brain().Think(view).Horizontal, 0.01f, "8 m 밖은 가지 않는다");
+
+            view.TakeableItems = new List<Vector2> { new Vector2(6f, 0f) };
+            view.KnockbackEndTick = 2000;
+            Assert.AreEqual(0f, Brain().Think(view).Horizontal, 0.01f, "날려지는 중엔 가지 않는다");
+        }
+
+        [Test]
+        public void Bot_UsesSuperWhenEnemyClose()
+        {
+            var near = new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(2f, 0f), Vector2.zero) };
+            var view = View(Vector2.zero, 1000, near);
+            view.SuperGauge = 100;
+            Assert.IsTrue(Brain().Think(view).Super);
+
+            view.SuperGauge = 99;
+            Assert.IsFalse(Brain().Think(view).Super, "게이지가 안 찼다");
+
+            view.SuperGauge = 100;
+            view.Falling = true;
+            Assert.IsFalse(Brain().Think(view).Super, "떨어지는 중");
+
+            var far = new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(4f, 0f), Vector2.zero) };
+            var farView = View(Vector2.zero, 1000, far);
+            farView.SuperGauge = 100;
+            Assert.IsFalse(Brain().Think(farView).Super, "2.8 m 밖");
+        }
+
+        [Test]
+        public void Bot_UsesLongerRangeFromLoadout()
+        {
+            //  적이 22 m — 설정 사거리 18로는 못 쏘지만 사거리 스탯으로 25면 쏜다.
+            var enemies = new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(0f, 22f), Vector2.zero) };
+            var brain = Brain();
+            bool fired = false;
+            for (int i = 0; i < 100 && fired == false; i++)
+            {
+                var view = View(Vector2.zero, 1000 + i, enemies);
+                view.ShotRange = 25f;
+                fired = brain.Think(view).Fire;
+            }
+            Assert.IsTrue(fired);
+        }
     }
 }

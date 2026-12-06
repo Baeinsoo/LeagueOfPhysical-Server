@@ -31,7 +31,7 @@ namespace LOP.Tests
             state = new KnockbackMatchState();
             var floor = config.CreateFloor();
             pillars = new KnockbackPillars(layout ?? KnockbackPillarLayout.None, floor);
-            world = new KnockbackWorld(registry, new GameFramework.World.WorldEventBuffer(), null, null,
+            world = new KnockbackWorld(registry, new GameFramework.World.WorldEventBuffer(), config.CreateMoveSystem(floor, null, 0), null,
                 floor, null, null, config) { GameplayStartTick = 0 };
             system = new KnockbackHitSystem(world, registry, state, config, new FakeSink(), pillars, Dt);
         }

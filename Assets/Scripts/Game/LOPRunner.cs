@@ -172,6 +172,10 @@ namespace LOP
         //  한 프레임에 최대 8개까지 몰아 돌기 때문에, 조건이 참이 된 틱과 실제로 끝나는 틱이 최대
         //  7틱 어긋난다 — 같은 입력이라도 서버 프레임레이트에 따라 다른 틱에 끝난다는 뜻이다.
         //  룰 판정은 렌더 클럭이 아니라 시뮬 클럭에 있어야 한다.
+        /// <summary>제한 시간 강제 종료 조건. 출발 틱부터 세어 durationTicks를 넘긴 첫 틱에 참이 된다.</summary>
+        public static bool ShouldForceEnd(long durationTicks, bool inProgress, long tick, long startTick) =>
+            durationTicks > 0 && inProgress && tick - startTick > durationTicks;
+
         private void CheckMatchOver()
         {
             //  끝나는 길이 둘이다: 룰이 끝났다고 하거나, 제한 시간이 지나거나. 제한 시간은
@@ -181,9 +185,8 @@ namespace LOP
             long durationTicks = gameRuleSystem.MatchDurationTicks;
             if (initialized
                 && (gameRuleSystem.IsMatchOver
-                    || (durationTicks > 0
-                        && matchStartSystem.Phase == MatchPhase.InProgress
-                        && tickUpdater.tick - matchStartSystem.StartTick > durationTicks)))
+                    || ShouldForceEnd(durationTicks, matchStartSystem.Phase == MatchPhase.InProgress,
+                                      tickUpdater.tick, matchStartSystem.StartTick)))
             {
                 EndMatch();
             }

@@ -189,7 +189,7 @@ namespace LOP
             {
                 if ((capsule.position - center).sqrMagnitude <= reach * reach)
                 {
-                    state.BreakCapsule(capsule.id, tick, random, config);
+                    state.BreakCapsule(capsule.id, tick, random, config, p.UserId);
                 }
             }
             events.Add(new KnockbackSuperEvent(p.UserId, p.StartTick, p.SlamTick, center, false));

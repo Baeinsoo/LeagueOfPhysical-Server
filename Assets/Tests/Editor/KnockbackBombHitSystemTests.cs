@@ -82,6 +82,8 @@ namespace LOP.Tests
             Assert.AreEqual("a", blast.shooterId);
             Assert.AreEqual(14, blast.tick);
             Assert.AreEqual(3f - (C.HitRadius + C.ShotRadius), blast.position.x, 0.3f, "몸 원에 닿은 자리");
+            var hitC = (KnockbackHitEvent)sink.Got.Find(e => e is KnockbackHitEvent h && h.victimId == "c");
+            Assert.Greater(hitC.direction.y, 0.5f, "폭탄 맞음은 터진 곳 → 몸 방향을 싣는다");
 
             system.Tick(15, Dt);
             Assert.AreEqual(12, Damage("b"), "탄이 사라졌으니 또 터지지 않는다");

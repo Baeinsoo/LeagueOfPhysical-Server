@@ -65,7 +65,7 @@ namespace LOP.Tests
                 itemWeightAmmo: kind == KnockbackItemKind.Ammo ? 1 : 0, itemWeightOneUp: kind == KnockbackItemKind.OneUp ? 1 : 0,
                 itemWeightBomb: kind == KnockbackItemKind.Bomb ? 1 : 0);
             int cap = state.AddCapsule(at, 0);
-            Assert.IsTrue(state.BreakCapsule(cap, dropTick - 1, new System.Random(1), c));
+            Assert.IsTrue(state.BreakCapsule(cap, dropTick - 1, new System.Random(1), c, "s"));
             Assert.AreEqual(kind, state.Items[state.Items.Count - 1].Kind);
             Assert.AreEqual(dropTick, state.Items[state.Items.Count - 1].DropTick);
         }
@@ -226,7 +226,7 @@ namespace LOP.Tests
             int id = state.AddCapsule(new Vector2(3f, 4f), 50);
             int version = state.Version;
 
-            Assert.IsTrue(state.BreakCapsule(id, 200, new System.Random(3), always));
+            Assert.IsTrue(state.BreakCapsule(id, 200, new System.Random(3), always, "s"));
             Assert.Greater(state.Version, version);
             Assert.AreEqual(201L, state.Capsules[0].BrokenTick);
             Assert.IsTrue(world.Capsules.IsAlive(id, 200), "깨진 틱 전엔 월드가 아직 막는다(되감기)");
@@ -236,7 +236,7 @@ namespace LOP.Tests
             Assert.AreEqual(201L, state.Items[0].DropTick);
             Assert.AreEqual(201L + 600, state.Items[0].ExpireTick);
 
-            Assert.IsFalse(state.BreakCapsule(id, 202, new System.Random(3), always), "두 번 깨지 않는다");
+            Assert.IsFalse(state.BreakCapsule(id, 202, new System.Random(3), always, "s"), "두 번 깨지 않는다");
             Assert.AreEqual(1, state.Items.Count);
         }
 
@@ -246,7 +246,7 @@ namespace LOP.Tests
             var never = new KnockbackConfig(120f, 6f, 10f, 12f, 2f, 0.5f, 5f, 11f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
                 new List<MountedArcheryZoneStageConfig>(), itemsEnabled: 1, capsuleEmptyChance: 1f);
             int id = state.AddCapsule(Vector2.zero, 0);
-            Assert.IsTrue(state.BreakCapsule(id, 10, new System.Random(3), never));
+            Assert.IsTrue(state.BreakCapsule(id, 10, new System.Random(3), never, "s"));
             Assert.AreEqual(0, state.Items.Count);
             Assert.AreEqual(11L, state.Capsules[0].BrokenTick);
         }
@@ -414,7 +414,7 @@ namespace LOP.Tests
             int a = state.AddCapsule(new Vector2(1f, 2f), 100);
             int b = state.AddCapsule(new Vector2(-3f, 4f), 120);
             DropItem(KnockbackItemKind.Bomb, new Vector2(-3f, 4f), 301, 901);
-            state.BreakCapsule(a, 300, new System.Random(1), config);
+            state.BreakCapsule(a, 300, new System.Random(1), config, "s");
 
             var wire = KnockbackStateBroadcastSystem.ToWire(state, registry);
             Assert.AreEqual(state.Capsules.Count, wire.Capsules.Count);

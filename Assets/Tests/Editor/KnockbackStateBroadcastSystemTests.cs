@@ -16,6 +16,11 @@ namespace LOP.Tests
             public void Dispose() { }
         }
 
+        sealed class NullSink : GameFramework.World.IEventSink
+        {
+            public void Emit(IReadOnlyList<GameFramework.World.WorldEvent> events) { }
+        }
+
         sealed class FakeSessions : GameFramework.ISessionManager
         {
             public readonly List<GameFramework.ISession> All = new List<GameFramework.ISession>();
@@ -39,7 +44,7 @@ namespace LOP.Tests
             var registry = new GameFramework.World.EntityRegistry();
             var s = new FakeSession { sessionId = "s1" };
             var sessions = new FakeSessions(); sessions.All.Add(s);
-            var system = new KnockbackStateBroadcastSystem(state, registry, sessions);
+            var system = new KnockbackStateBroadcastSystem(state, registry, sessions, new NullSink());
 
             system.Tick(1, 0.02f);
             Assert.AreEqual(0, s.Sent.Count);   // 판본 0 = 아직 알릴 것 없음

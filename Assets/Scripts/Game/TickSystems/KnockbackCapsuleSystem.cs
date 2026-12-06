@@ -249,8 +249,8 @@ namespace LOP
                 }
                 var taker = registry.Get(best);
                 KnockbackItemRoll.Apply(taker.Get<KnockbackLoadout>(), taker.Get<KnockbackGun>(), item.Kind, config);
-                state.RemoveItem(item.Id);
-                //  몸의 상태가 바뀌었으니 방송 판본은 RemoveItem이 이미 올렸다.
+                state.TakeItem(item.Id, best);
+                //  몸의 상태가 바뀌었으니 방송 판본은 TakeItem이 이미 올렸다.
             }
         }
 

@@ -17,6 +17,8 @@ namespace LOP
         private const float EdgeInset = 1.5f;
         private const float PillarClearance = 2f;
         private const float CapsuleClearance = 1.6f;
+        //  몸 반지름(0.6)에 여유를 더한 값. 몸 위에 놓으면 다음 틱 밀어내기가 몸을 순간 이동시킨다.
+        private const float BodyClearanceExtra = 0.7f;
         private const float SpawnGapScale = 0.82f;
         private const float CenterPairRadius = 5f;
         private const int SpawnGapCount = 8;
@@ -158,7 +160,8 @@ namespace LOP
             {
                 return false;
             }
-            state.AddCapsule(point, tick);
+            //  End 페이즈에 놓으니 이번 틱은 이미 지났다 — 다음 틱부터 있다(깨진 틱이 tick + 1인 것과 같은 이유).
+            state.AddCapsule(point, tick + 1);
             return true;
         }
 
@@ -172,6 +175,17 @@ namespace LOP
             foreach (var pillar in standingPillars)
             {
                 if ((pillar - point).sqrMagnitude < pillarSqr) return false;
+            }
+            float bodyReach = config.CapsuleRadius + BodyClearanceExtra;
+            float bodySqr = bodyReach * bodyReach;
+            foreach (var id in state.Players)
+            {
+                if (state.EliminatedTick.ContainsKey(id) || registry.TryGet(id, out var entity) == false)
+                {
+                    continue;
+                }
+                var p = entity.Get<GameFramework.World.Transform>()?.Position;
+                if (p.HasValue && (new Vector2(p.Value.X, p.Value.Z) - point).sqrMagnitude < bodySqr) return false;
             }
             float capsuleSqr = CapsuleClearance * CapsuleClearance;
             foreach (var capsule in state.Capsules)

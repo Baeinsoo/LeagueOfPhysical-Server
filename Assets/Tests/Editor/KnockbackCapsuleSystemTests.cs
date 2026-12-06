@@ -78,7 +78,7 @@ namespace LOP.Tests
 
             system.Tick(Start, Dt);
             Assert.AreEqual(6, state.Capsules.Count);
-            foreach (var c in state.Capsules) Assert.AreEqual(Start, c.SpawnTick);
+            foreach (var c in state.Capsules) Assert.AreEqual(Start + 1, c.SpawnTick, "End 페이즈에 놓으니 다음 틱부터 있다");
             Assert.AreEqual(6, world.Capsules.All.Count, "월드 목록에도 같이 들어간다");
 
             system.Tick(Start + 1, Dt);
@@ -116,6 +116,31 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void Capsules_NotPlacedOnStandingBodies()
+        {
+            //  3 m 간격 격자로 몸을 깔아 두면 몸을 안 보는 배치는 거의 반드시 몸 위에 놓는다.
+            float clear = config.CapsuleRadius + 0.6f; // 몸 반지름
+            for (int seed = 0; seed < 10; seed++)
+            {
+                Build(1, seed);
+                var bodies = new List<Vector2>();
+                int n = 0;
+                for (float x = -30f; x <= 30f; x += 3f)
+                for (float z = -30f; z <= 30f; z += 3f)
+                {
+                    AddBody($"b{n++}", x, z);
+                    bodies.Add(new Vector2(x, z));
+                }
+                system.Tick(Start, Dt);
+                system.Tick(Wave1, Dt);
+                Assert.Greater(state.Capsules.Count, 0, $"seed {seed}: 빈자리는 있다");
+                foreach (var c in state.Capsules)
+                foreach (var b in bodies)
+                    Assert.GreaterOrEqual((c.Position - b).magnitude, clear - 1e-4f, $"seed {seed}: 몸 위에 놓지 않는다");
+            }
+        }
+
+        [Test]
         public void StartCapsules_SameSeedSamePlaces()
         {
             Build(1, 5);
@@ -145,7 +170,7 @@ namespace LOP.Tests
             system.Tick(Start + 2500, Dt);
             system.Tick(Wave4, Dt);
             Assert.AreEqual(baseCount + 8, state.Capsules.Count);
-            Assert.AreEqual(Wave4, state.Capsules[state.Capsules.Count - 1].SpawnTick);
+            Assert.AreEqual(Wave4 + 1, state.Capsules[state.Capsules.Count - 1].SpawnTick);
 
             system.Tick(Wave4 + 750, Dt);
             system.Tick(Wave4 + 2000, Dt);

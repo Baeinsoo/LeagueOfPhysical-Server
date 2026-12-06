@@ -133,25 +133,25 @@ namespace LOP
                 }
                 KnockbackRules.ApplyHit(body, velocity, direction, tick, config, tickInterval);
                 state.Credit.RecordShotHit(id, shot.ShooterId, tick);
-                events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, id));
+                events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, id, direction));
                 KnockbackSuperSystem.AddGauge(registry.Get(shot.ShooterId), config.SuperGainBomb);
                 KnockbackSuperSystem.AddGauge(victim, config.SuperGainHurt);
             }
 
-            BreakCapsulesWithin(center, config.BlastRadius, tick);
+            BreakCapsulesWithin(center, config.BlastRadius, tick, shot.ShooterId);
             world.RemoveShot(shot.ShooterId, shot.FireTick);
             events.Add(new KnockbackBlastEvent(shot.ShooterId, center, tick));
         }
 
         //  터진 자리 반경 안(캡슐 원이 걸치면 포함) 캡슐을 모두 깬다.
-        private void BreakCapsulesWithin(Vector2 center, float radius, long tick)
+        private void BreakCapsulesWithin(Vector2 center, float radius, long tick, string shooterId)
         {
             float reach = radius + world.Capsules.Radius;
             for (int i = 0; i < aliveCapsules.Count; i++)
             {
                 if ((aliveCapsules[i].position - center).sqrMagnitude <= reach * reach)
                 {
-                    state.BreakCapsule(aliveCapsules[i].id, tick, random, config);
+                    state.BreakCapsule(aliveCapsules[i].id, tick, random, config, shooterId);
                 }
             }
         }
@@ -241,7 +241,7 @@ namespace LOP
             //  몸보다 먼저 캡슐에 닿은 탄: 캡슐을 깨고 탄은 끝난다. 폭탄이면 닿은 자리에서 터진다(터짐이 반경 안 캡슐도 깬다).
             foreach (var (shot, capsuleId, point) in capsuleHits)
             {
-                state.BreakCapsule(capsuleId, tick, random, config);
+                state.BreakCapsule(capsuleId, tick, random, config, shot.ShooterId);
                 if (shot.IsBomb)
                 {
                     Explode(shot, point, tick);
@@ -280,7 +280,7 @@ namespace LOP
                 KnockbackRules.ApplyHit(body, velocity, shot.Direction, tick, config, tickInterval);
                 world.RemoveShot(shot.ShooterId, shot.FireTick);
                 state.Credit.RecordShotHit(victimId, shot.ShooterId, tick);
-                events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, victimId));
+                events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, victimId, shot.Direction));
                 KnockbackSuperSystem.AddGauge(registry.Get(shot.ShooterId), config.SuperGainHit);
                 KnockbackSuperSystem.AddGauge(victim, config.SuperGainHurt);
             }

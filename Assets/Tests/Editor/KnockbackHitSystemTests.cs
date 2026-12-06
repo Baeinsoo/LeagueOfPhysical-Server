@@ -58,6 +58,8 @@ namespace LOP.Tests
             Assert.AreEqual(1, sink.Got.Count);
             var hit = (KnockbackHitEvent)sink.Got[0];
             Assert.AreEqual(("a", 10L, "b"), (hit.shooterId, hit.fireTick, hit.victimId));
+            Assert.AreEqual(1f, hit.direction.x, 1e-6f, "맞음 사건은 탄이 날던 방향을 싣는다");
+            Assert.AreEqual(0f, hit.direction.y, 1e-6f);
             Assert.Greater(state.Version, version);
 
             //  탄이 목록에서 빠졌으니 다음 틱에 또 맞지 않는다

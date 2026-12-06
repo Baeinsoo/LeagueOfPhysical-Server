@@ -102,6 +102,28 @@ namespace LOP
             return crate;
         }
 
+        private readonly List<KnockbackPickupEvent> pendingPickups = new List<KnockbackPickupEvent>();
+
+        /// <summary>아직 내보내지 않은 줍기·깨기 사실. 방송 시스템이 사건으로 내보내고 비운다.</summary>
+        public IReadOnlyList<KnockbackPickupEvent> PendingPickups => pendingPickups;
+
+        public void DrainPickups(List<GameFramework.World.WorldEvent> into)
+        {
+            into.AddRange(pendingPickups);
+            pendingPickups.Clear();
+        }
+
+        /// <summary>누가 상자를 주웠다(폭탄). 줍기는 반드시 이 길로 — 누가 주웠는지가 사건으로 나간다.</summary>
+        public void TakeCrate(string takerId)
+        {
+            if (Crate is KnockbackCrate crate)
+            {
+                pendingPickups.Add(new KnockbackPickupEvent(takerId, KnockbackPickupSource.Crate, (int)KnockbackItemKind.Bomb, crate.Position, crate.Id));
+            }
+            ClearCrate();
+        }
+
+        /// <summary>상자가 주인 없이 사라진다(바닥이 무너짐 등).</summary>
         public void ClearCrate()
         {
             Crate = null;
@@ -133,7 +155,7 @@ namespace LOP
         /// 캡슐이 아직 막아야 해서다. 뽑기에서 아이템이 나오면 캡슐 자리에 tick + 1부터 줍게 떨어뜨린다.
         /// 없는 번호이거나 이미 깨졌으면 false(같은 틱에 두 번 맞아도 아이템은 한 번).
         /// </summary>
-        public bool BreakCapsule(int id, long tick, System.Random rng, KnockbackConfig config)
+        public bool BreakCapsule(int id, long tick, System.Random rng, KnockbackConfig config, string breakerId)
         {
             int index = capsules.FindIndex(c => c.Id == id);
             if (index < 0 || capsules[index].BrokenTick != KnockbackCapsules.Unbroken)
@@ -144,6 +166,7 @@ namespace LOP
             long brokenTick = tick + 1;
             capsules[index] = new KnockbackCapsuleFact(capsule.Id, capsule.Position, capsule.SpawnTick, brokenTick);
             worldCapsules?.SetBroken(id, brokenTick);
+            pendingPickups.Add(new KnockbackPickupEvent(breakerId, KnockbackPickupSource.Capsule, 0, capsule.Position, capsule.Id));
 
             var kind = KnockbackItemRoll.Roll(rng, config);
             if (kind != KnockbackItemKind.None)
@@ -154,6 +177,21 @@ namespace LOP
             return true;
         }
 
+        /// <summary>누가 아이템을 주웠다. 줍기는 반드시 이 길로 — 누가 주웠는지가 사건으로 나간다.</summary>
+        public void TakeItem(int id, string takerId)
+        {
+            int index = items.FindIndex(i => i.Id == id);
+            if (index < 0)
+            {
+                return;
+            }
+            var item = items[index];
+            pendingPickups.Add(new KnockbackPickupEvent(takerId, KnockbackPickupSource.Item, (int)item.Kind, item.Position, item.Id));
+            items.RemoveAt(index);
+            MarkChanged();
+        }
+
+        /// <summary>아이템이 주인 없이 사라진다(시간이 다 됨, 바닥이 무너짐).</summary>
         public void RemoveItem(int id)
         {
             if (items.RemoveAll(i => i.Id == id) > 0)

@@ -12,11 +12,14 @@ namespace LOP
         private readonly GameFramework.World.EntityRegistry registry;
         private readonly GameFramework.ISessionManager sessionManager;
         private readonly HashSet<string> receivedSessionIds = new HashSet<string>();
+        private readonly GameFramework.World.IEventSink eventSink;
+        private readonly List<GameFramework.World.WorldEvent> pickups = new List<GameFramework.World.WorldEvent>();
         private int sentVersion;
 
         public KnockbackStateBroadcastSystem(KnockbackMatchState state, GameFramework.World.EntityRegistry registry,
-                                             GameFramework.ISessionManager sessionManager)
+                                             GameFramework.ISessionManager sessionManager, GameFramework.World.IEventSink eventSink)
         {
+            this.eventSink = eventSink;
             this.state = state;
             this.registry = registry;
             this.sessionManager = sessionManager;
@@ -24,6 +27,14 @@ namespace LOP
 
         public void Tick(long tick, float deltaTime)
         {
+            //  이번 틱에 누가 주웠다·깼다 — 연출용 사건(사실은 아래 상태가 싣는다).
+            if (state.PendingPickups.Count > 0)
+            {
+                pickups.Clear();
+                state.DrainPickups(pickups);
+                eventSink.Emit(pickups);
+            }
+
             if (state.Version == 0)
             {
                 return;

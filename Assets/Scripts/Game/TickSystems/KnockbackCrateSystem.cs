@@ -198,7 +198,7 @@ namespace LOP
                 return;
             }
             registry.Get(best).Get<KnockbackGun>().HasBomb = true;
-            state.ClearCrate();
+            state.TakeCrate(best);
         }
     }
 }

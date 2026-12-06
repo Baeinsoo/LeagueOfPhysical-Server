@@ -328,10 +328,49 @@ namespace LOP.Tests
             Assert.AreEqual(BrickPhase.Waiting, f.Match.Phase);
         }
 
+        // 사람이 끝까지 못 깨도 판은 엔진 상한에서 Over가 되어 등수가 나오고, 여운 뒤 끝난다.
+        // 러너의 강제 종료(출발 틱 기준 MatchDurationTicks 초과)는 그보다 한참 뒤여야 한다 — 먼저 걸리면 여운·결과가 잘린다.
         [Test]
-        public void MatchDurationPadding_KeepsThreeFiftyTicksSlackBeyondIntroShiftedCap()
+        public void RuleSystem_EndsAtCap_WhileHumanStillPlaying_BeforeRunnerForceEnd()
         {
-            Assert.AreEqual(350, BrickWallRuleSystem.MatchDurationPaddingTicks - BrickConfig.IntroTicks - BrickConfig.EndGraceTicks);
+            var f = BuildRule(0, "u1");
+            const long gameplayStart = 5;
+            var world = new FakeWorld(f.Registry, new GameFramework.World.WorldEventBuffer()) { GameplayStartTick = gameplayStart };
+            var system = new BrickWallMatchSystem(f.Match, f.Registry, world, f.Clock);
+            long start = gameplayStart + BrickConfig.IntroTicks;
+            system.Tick(start, 0.02f);
+            Assert.AreEqual(start, f.Match.StartTick);
+
+            long capTick = start + BrickConfig.MatchCapTicks;
+            system.Tick(capTick - 1, 0.02f);
+            Assert.AreEqual(BrickPhase.Live, f.Match.Phase, "상한 한 틱 전엔 안 끝난다");
+            Assert.IsFalse(f.Match.Players[0].Done, "사람은 아직 못 끝냈다");
+
+            system.Tick(capTick, 0.02f);
+            Assert.AreEqual(BrickPhase.Over, f.Match.Phase);
+            Assert.AreEqual(capTick, f.Clock.OverSinceTick);
+            Assert.AreEqual(f.Match.Players.Count, f.Match.Placements().Count, "못 끝낸 사람도 등수가 난다");
+
+            long endTick = capTick + BrickConfig.EndGraceTicks;
+            f.Clock.LastTick = endTick - 1;
+            Assert.IsFalse(f.Rule.IsMatchOver, "여운 한 틱 전엔 안 끝난다");
+            f.Clock.LastTick = endTick;
+            Assert.IsTrue(f.Rule.IsMatchOver);
+
+            // 러너가 쓰는 판정(LOPRunner.ShouldForceEnd)에 러너가 읽는 출발 틱 — MatchStartSystem이 world.GameplayStartTick에 꽂는 값 — 과
+            // 룰의 제한 시간을 그대로 넣고, 틱을 하나씩 올리며 처음 참이 되는 틱을 관찰한다(식을 시험 안에서 다시 계산하지 않는다).
+            long duration = f.Rule.MatchDurationTicks;
+            long runnerStart = world.GameplayStartTick;
+            long firstForceTick = -1;
+            for (long t = runnerStart; t <= runnerStart + duration + 10; t++)
+            {
+                if (!LOPRunner.ShouldForceEnd(duration, true, t, runnerStart)) continue;
+                firstForceTick = t;
+                break;
+            }
+            Assert.Greater(firstForceTick, 0, "강제 종료 틱이 관찰된다");
+            Assert.IsFalse(LOPRunner.ShouldForceEnd(duration, false, firstForceTick, runnerStart), "진행 중이 아니면 강제 종료 아님");
+            Assert.AreEqual(351, firstForceTick - endTick, "강제 종료는 자연스러운 끝보다 351틱 뒤(여유 350 + 초과 판정 1)");
         }
 
         // 클라가 잠깐 멈추면 쓸기 입력이 서버에 늦게 닿아 그 틱이 이미 지나 있다(InputBufferSystem.PruneBefore가 버림).

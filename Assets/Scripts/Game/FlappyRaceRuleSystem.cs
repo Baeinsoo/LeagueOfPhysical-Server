@@ -82,18 +82,25 @@ namespace LOP
                 chaserSystem.Watch(entityId);
                 comboTally.Watch(entityId, playerList[i]);
 
-                entitySpawner.Spawn(new CharacterCreationData
-                {
-                    userId = playerList[i],
-                    entityId = entityId,
-                    visualId = BodyVisualId,
-                    characterCode = "",
-                    position = position,
-                    rotation = Vector3.zero,
-                    velocity = Vector3.zero,
-                    look = PlayerLookResolver.Resolve(roomDataStore.looks, playerList[i], i),
-                });
+                entitySpawner.Spawn(CreationDataFor(playerList[i], entityId, position,
+                    PlayerLookResolver.Resolve(roomDataStore.looks, playerList[i], i)));
             }
+        }
+
+        /// <summary>플래피 몸 하나의 생성 데이터. 몸은 치비 — 새는 클라가 룩의 wing_mount 칸으로 골라 붙인다.</summary>
+        public static CharacterCreationData CreationDataFor(string userId, string entityId, Vector3 position, PlayerLook look)
+        {
+            return new CharacterCreationData
+            {
+                userId = userId,
+                entityId = entityId,
+                visualId = BodyVisualId,
+                characterCode = "",
+                position = position,
+                rotation = Vector3.zero,
+                velocity = Vector3.zero,
+                look = look,
+            };
         }
 
         //  결승선은 맵이 정한다(스폰 지점과 같은 이유). 비활성 마커까지 찾는다 — 보일 필요가 없어

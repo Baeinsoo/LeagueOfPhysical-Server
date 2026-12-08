@@ -14,7 +14,8 @@ namespace LOP
     {
         // 맵에 스폰 마커가 없을 때만 쓰는 폴백 간격. 같은 자리에 겹쳐 세우면 누가 누군지 안 보인다.
         private const float SpawnSpacingY = 2f;
-        private const string BirdVisualId = "Assets/Art/Characters/FlappyBird/Bird.prefab";
+        //  몸은 다른 모드처럼 치비다. 새는 클라가 꾸미기 칸 wing_mount에서 골라 그림 탈것으로 붙인다.
+        public const string BodyVisualId = "Assets/Characters/Chibi/Chibi.prefab";
 
         private readonly IRoomDataStore roomDataStore;
         private readonly EntitySpawner entitySpawner;
@@ -85,7 +86,7 @@ namespace LOP
                 {
                     userId = playerList[i],
                     entityId = entityId,
-                    visualId = BirdVisualId,
+                    visualId = BodyVisualId,
                     characterCode = "",
                     position = position,
                     rotation = Vector3.zero,

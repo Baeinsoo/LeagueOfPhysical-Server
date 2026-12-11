@@ -21,6 +21,7 @@ namespace LOP
         private readonly LaserField laserField;
         private readonly SkydiveConfig config;
         private readonly CheckpointField checkpoints;
+        private readonly GameFramework.World.IEventSink eventSink;
         private readonly SavePadField savePads;   // 비어 있으면 옛 자동 체크포인트
 
         //  틱 N의 끝 위치 == 틱 N+1의 시작 위치. 이 캐시가 이번 틱에 지나온 경로를 만든다.
@@ -34,12 +35,14 @@ namespace LOP
                                   LaserField laserField,
                                   SkydiveConfig config,
                                   CheckpointField checkpoints,
+                                  GameFramework.World.IEventSink eventSink,
                                   SavePadField savePads = null)
         {
             this.entityRegistry = entityRegistry;
             this.laserField = laserField;
             this.config = config;
             this.checkpoints = checkpoints;
+            this.eventSink = eventSink;
             this.savePads = savePads;
         }
 
@@ -122,6 +125,7 @@ namespace LOP
             //  respawnCounts는 선반별 부활 순번(spread용) — 레이저 자신의 상태다. SkydiveRespawn은
             //  이 값을 읽어 각도를 정하고 하나 늘려 돌려줄 뿐, 저장은 하지 않는다.
             //  맵이 이 시스템보다 늦게 뜬다 — 생성 때 복사하지 말고 지금 읽는다.
+            int padId = diver.Get<SkydiveSave>()?.PadId ?? SkydiveSave.None;
             var shelfYs = checkpoints.ShelfYs;
             float spawnY = checkpoints.SpawnY;
             var respawnPoints = checkpoints.RespawnPoints;
@@ -129,6 +133,7 @@ namespace LOP
             respawnCounts.TryGetValue(shelfY, out int order);
             SkydiveRespawn.To(diver, deathY, config, shelfYs, spawnY, respawnPoints, ref order, savePads);
             respawnCounts[shelfY] = order;
+            eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(diver.Id, SkydiveRespawnCause.Laser, padId) });
 
             previousPositions[diver.Id] = GameFramework.World.EntityMotionExtensions.GetPosition(diver);
             invulnerableUntil[diver.Id] = now + InvulnerableSeconds;

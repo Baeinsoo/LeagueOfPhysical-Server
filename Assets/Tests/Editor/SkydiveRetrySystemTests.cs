@@ -41,7 +41,7 @@ namespace LOP.Tests
             var field = new RetryField();
             field.Add(new RetryZone(-15f, new Vector3(0f, 270f, 0f)));
 
-            new SkydiveRetrySystem(registry, field, Config()).Tick(0, 0.02f);
+            new SkydiveRetrySystem(registry, field, Config(), new RecordingEventSink()).Tick(0, 0.02f);
 
             Vector3 p = GameFramework.World.EntityMotionExtensions.GetPosition(diver);
             Assert.AreEqual(270f, p.y, 1e-3f);
@@ -58,9 +58,43 @@ namespace LOP.Tests
             var field = new RetryField();
             field.Add(new RetryZone(-15f, new Vector3(0f, 270f, 0f)));
 
-            new SkydiveRetrySystem(registry, field, Config()).Tick(0, 0.02f);
+            new SkydiveRetrySystem(registry, field, Config(), new RecordingEventSink()).Tick(0, 0.02f);
 
             Assert.AreEqual(40f, GameFramework.World.EntityMotionExtensions.GetPosition(diver).y, 1e-3f);
+        }
+    
+        [Test]
+        public void Respawn_EmitsEvent_WithRetry()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = Diver("a", new Vector3(5f, -20f, 0f));
+            diver.Add(new SkydiveSave { PadId = 7 });
+            registry.Add(diver);
+            var field = new RetryField();
+            field.Add(new RetryZone(-15f, new Vector3(0f, 270f, 0f)));
+            var sink = new RecordingEventSink();
+
+            new SkydiveRetrySystem(registry, field, Config(), sink).Tick(0, 0.02f);
+
+            Assert.AreEqual(1, sink.Events.Count);
+            var e = (SkydiveRespawnEvent)sink.Events[0];
+            Assert.AreEqual("a", e.entityId);
+            Assert.AreEqual(SkydiveRespawnCause.Retry, e.cause);
+            Assert.AreEqual(7, e.padId);
+        }
+
+        [Test]
+        public void NoDeath_NoEvent()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            registry.Add(Diver("a", new Vector3(5f, 40f, 0f)));
+            var field = new RetryField();
+            field.Add(new RetryZone(-15f, new Vector3(0f, 270f, 0f)));
+            var sink = new RecordingEventSink();
+
+            new SkydiveRetrySystem(registry, field, Config(), sink).Tick(0, 0.02f);
+
+            Assert.AreEqual(0, sink.Events.Count);
         }
     }
 }

@@ -72,7 +72,8 @@ namespace LOP
             builder.Register(c => new SkydiveRetrySystem(
                 c.Resolve<GameFramework.World.EntityRegistry>(),
                 c.Resolve<RetryField>(),
-                c.Resolve<SkydiveConfig>()), Lifetime.Singleton);
+                c.Resolve<SkydiveConfig>(),
+                c.Resolve<GameFramework.World.IEventSink>()), Lifetime.Singleton);
 
             //  맵 씬의 LaserVolume 마커가 맵 로드 시 여기에 자기를 넣는다.
             builder.Register<LaserField>(Lifetime.Singleton);
@@ -81,6 +82,7 @@ namespace LOP
                 c.Resolve<LaserField>(),
                 c.Resolve<SkydiveConfig>(),
                 c.Resolve<CheckpointField>(),
+                c.Resolve<GameFramework.World.IEventSink>(),
                 c.Resolve<SavePadField>()), Lifetime.Singleton);
 
             builder.Register(c => new SkydiveDoorSystem(
@@ -88,12 +90,14 @@ namespace LOP
                 c.Resolve<DoorField>(),
                 c.Resolve<SkydiveConfig>(),
                 c.Resolve<CheckpointField>(),
+                c.Resolve<GameFramework.World.IEventSink>(),
                 c.Resolve<SavePadField>()), Lifetime.Singleton);
 
             builder.Register(c => new SkydiveLandingSystem(
                 c.Resolve<GameFramework.World.EntityRegistry>(),
                 c.Resolve<SkydiveConfig>(),
                 c.Resolve<CheckpointField>(),
+                c.Resolve<GameFramework.World.IEventSink>(),
                 c.Resolve<SavePadField>()), Lifetime.Singleton);
 
             builder.Register<FinishTrackingSystem>(Lifetime.Singleton);

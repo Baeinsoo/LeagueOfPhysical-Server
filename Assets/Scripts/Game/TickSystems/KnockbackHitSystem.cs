@@ -133,13 +133,13 @@ namespace LOP
                 }
                 KnockbackRules.ApplyHit(body, velocity, direction, tick, config, tickInterval);
                 state.Credit.RecordShotHit(id, shot.ShooterId, tick);
-                events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, id, direction));
+                events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, id, direction, shot.Lane));
                 KnockbackSuperSystem.AddGauge(registry.Get(shot.ShooterId), config.SuperGainBomb);
                 KnockbackSuperSystem.AddGauge(victim, config.SuperGainHurt);
             }
 
             BreakCapsulesWithin(center, config.BlastRadius, tick, shot.ShooterId);
-            world.RemoveShot(shot.ShooterId, shot.FireTick);
+            world.RemoveShot(shot.ShooterId, shot.FireTick, shot.Lane);
             events.Add(new KnockbackBlastEvent(shot.ShooterId, center, tick));
         }
 
@@ -249,7 +249,7 @@ namespace LOP
                 }
                 else
                 {
-                    world.RemoveShot(shot.ShooterId, shot.FireTick);
+                    world.RemoveShot(shot.ShooterId, shot.FireTick, shot.Lane);
                 }
             }
             foreach (var (shot, victimId) in hits)
@@ -278,9 +278,9 @@ namespace LOP
                     continue;
                 }
                 KnockbackRules.ApplyHit(body, velocity, shot.Direction, tick, config, tickInterval);
-                world.RemoveShot(shot.ShooterId, shot.FireTick);
+                world.RemoveShot(shot.ShooterId, shot.FireTick, shot.Lane);
                 state.Credit.RecordShotHit(victimId, shot.ShooterId, tick);
-                events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, victimId, shot.Direction));
+                events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, victimId, shot.Direction, shot.Lane));
                 KnockbackSuperSystem.AddGauge(registry.Get(shot.ShooterId), config.SuperGainHit);
                 KnockbackSuperSystem.AddGauge(victim, config.SuperGainHurt);
             }

@@ -178,7 +178,7 @@ namespace LOP
                     continue;
                 }
                 //  날아가는 중엔 못 줍는다. 이미 폭탄을 든 몸은 줍지 않는다 — 상자만 낭비된다.
-                if (tick < body.KnockbackEndTick || gun.HasBomb)
+                if (tick < body.KnockbackEndTick || gun.Skill != KnockbackSkill.None)
                 {
                     continue;
                 }
@@ -197,7 +197,7 @@ namespace LOP
             {
                 return;
             }
-            registry.Get(best).Get<KnockbackGun>().HasBomb = true;
+            registry.Get(best).Get<KnockbackGun>().Skill = KnockbackSkill.Bomb;
             state.TakeCrate(best);
         }
     }

@@ -62,8 +62,9 @@ namespace LOP.Tests
             var c = new KnockbackConfig(120f, 6f, 10f, 12f, 2f, 0.5f, 5f, 11f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
                 new List<MountedArcheryZoneStageConfig>(), itemsEnabled: 1, capsuleEmptyChance: 0f,
                 itemWeightSpeed: kind == KnockbackItemKind.Speed ? 1 : 0, itemWeightRange: kind == KnockbackItemKind.Range ? 1 : 0,
-                itemWeightAmmo: kind == KnockbackItemKind.Ammo ? 1 : 0, itemWeightOneUp: kind == KnockbackItemKind.OneUp ? 1 : 0,
-                itemWeightBomb: kind == KnockbackItemKind.Bomb ? 1 : 0);
+                itemWeightAmmo: kind == KnockbackItemKind.Ammo ? 1 : 0,
+                itemWeightBomb: kind == KnockbackItemKind.Bomb ? 1 : 0,
+                itemWeightSpread: kind == KnockbackItemKind.Spread ? 1 : 0, itemWeightShield: kind == KnockbackItemKind.Shield ? 1 : 0);
             int cap = state.AddCapsule(at, 0);
             Assert.IsTrue(state.BreakCapsule(cap, dropTick - 1, new System.Random(1), c, "s"));
             Assert.AreEqual(kind, state.Items[state.Items.Count - 1].Kind);
@@ -289,38 +290,36 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void Pickup_SkipsMaxedStat()
+        public void Pickup_ToGauge_RemovesItem_EventFlag()
         {
             system.Tick(Start, Dt);
             var a = AddBody("a", 8f, 0f);
-            var b = AddBody("b", 9f, 0f);
             LoadoutOf("a").SpeedLevel = KnockbackLoadout.MaxSpeedLevel;
             DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f));
             system.Tick(Start + 1, Dt);
             Assert.AreEqual(KnockbackLoadout.MaxSpeedLevel, LoadoutOf("a").SpeedLevel);
-            Assert.AreEqual(1, state.Items.Count, "받을 수 없으면 아이템은 남는다");
-
-            MoveTo(b, new Vector2(8.5f, 0f));
-            system.Tick(Start + 2, Dt);
-            Assert.AreEqual(1, LoadoutOf("b").SpeedLevel, "다른 사람 몫");
-            Assert.AreEqual(0, state.Items.Count);
+            Assert.AreEqual(0, state.Items.Count, "받을 수 없어도 줍는다");
+            Assert.AreEqual(15, LoadoutOf("a").SuperGauge);
+            Assert.AreEqual(1, state.PendingPickups.Count);
+            Assert.IsTrue(state.PendingPickups[0].toGauge);
         }
 
         [Test]
-        public void Pickup_SkipsFullSkillSlot()
+        public void Pickup_FullSkillSlot_ToGauge_KeepsSkill()
         {
             system.Tick(Start, Dt);
             var a = AddBody("a", 8f, 0f);
-            a.Get<KnockbackGun>().HasBomb = true;
-            DropItem(KnockbackItemKind.OneUp, new Vector2(8f, 0f));
+            a.Get<KnockbackGun>().Skill = KnockbackSkill.Bomb;
+            DropItem(KnockbackItemKind.Spread, new Vector2(8f, 0f));
+            DropItem(KnockbackItemKind.Range, new Vector2(8.1f, 0f));
             system.Tick(Start + 1, Dt);
-            Assert.IsFalse(LoadoutOf("a").OneUp);
-            Assert.AreEqual(1, state.Items.Count);
-
-            a.Get<KnockbackGun>().HasBomb = false;
-            system.Tick(Start + 2, Dt);
-            Assert.IsTrue(LoadoutOf("a").OneUp, "양성 대조 - 칸이 비면 줍는다");
+            Assert.AreEqual(KnockbackSkill.Bomb, a.Get<KnockbackGun>().Skill);
             Assert.AreEqual(0, state.Items.Count);
+            Assert.AreEqual(15, LoadoutOf("a").SuperGauge);
+            Assert.AreEqual(2, state.PendingPickups.Count);
+            int toGauge = 0;
+            foreach (var p in state.PendingPickups) if (p.toGauge) toGauge++;
+            Assert.AreEqual(1, toGauge, "장착한 사거리는 게이지가 아니다");
         }
 
         [Test]
@@ -332,7 +331,7 @@ namespace LOP.Tests
             DropItem(KnockbackItemKind.Bomb, new Vector2(8f, 0f));
             DropItem(KnockbackItemKind.Ammo, new Vector2(8.2f, 0f));
             system.Tick(Start + 1, Dt);
-            Assert.IsTrue(a.Get<KnockbackGun>().HasBomb);
+            Assert.AreEqual(KnockbackSkill.Bomb, a.Get<KnockbackGun>().Skill);
             Assert.AreEqual(1, LoadoutOf("a").AmmoBonus);
             Assert.AreEqual(2, a.Get<KnockbackGun>().Ammo);
         }

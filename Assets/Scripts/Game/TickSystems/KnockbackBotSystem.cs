@@ -96,7 +96,7 @@ namespace LOP
                     CooldownEndTick = gun?.CooldownEndTick ?? 0,
                     KnockbackEndTick = entity.Get<KnockbackBody>()?.KnockbackEndTick ?? long.MinValue,
                     Falling = entity.Get<GameFramework.World.GroundState>() is { IsGrounded: false },
-                    HasBomb = gun?.HasBomb ?? false,
+                    Skill = gun?.Skill ?? KnockbackSkill.None,
                     CratePosition = state.Crate is { } crate && tick >= crate.LandTick ? crate.Position : (Vector2?)null,
                     WarningTileCenter = WarningTileUnder(position, tick),
                     ShotRange = config.ShotRangeFor(loadout),
@@ -114,7 +114,7 @@ namespace LOP
             }
         }
 
-        //  이미 받을 수 없는 아이템(최대 스탯·찬 스킬 칸)은 서버 줍기와 같은 기준으로 뺀다 — 가 봐야 못 줍는다.
+        //  줍기는 늘 된다(장착 못 하면 게이지) — 떨어진 아이템은 모두 갈 곳이다.
         private void CollectTakeableItems(long tick, KnockbackGun gun, KnockbackLoadout loadout)
         {
             takeableItems.Clear();
@@ -124,7 +124,7 @@ namespace LOP
             }
             foreach (var item in state.Items)
             {
-                if (tick >= item.DropTick && tick < item.ExpireTick && KnockbackItemRoll.CanTake(loadout, gun, item.Kind))
+                if (tick >= item.DropTick && tick < item.ExpireTick)
                 {
                     takeableItems.Add(item.Position);
                 }

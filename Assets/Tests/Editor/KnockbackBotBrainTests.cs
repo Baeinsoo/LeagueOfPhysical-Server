@@ -101,6 +101,42 @@ namespace LOP.Tests
             Assert.AreEqual(0f, fire.AimYaw, 9f);
         }
 
+        static bool FiresWithin80(System.Func<long, KnockbackBotView> Make)
+        {
+            var brain = Brain();
+            for (int i = 0; i < 80; i++)
+            {
+                if (brain.Think(Make(1000 + i)).Fire) return true;
+            }
+            return false;
+        }
+
+        [Test]
+        public void Spread_HoldsFireBeyond6m()
+        {
+            KnockbackBotView At(float z, long tick)
+            {
+                var v = View(Vector2.zero, tick, new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(0f, z), Vector2.zero) });
+                v.Skill = KnockbackSkill.Spread;
+                return v;
+            }
+            Assert.IsFalse(FiresWithin80(t => At(10f, t)), "산탄은 멀리선 아낀다");
+            Assert.IsTrue(FiresWithin80(t => At(5f, t)), "6 m 안이면 쏜다");
+        }
+
+        [Test]
+        public void Spread_ClosesInToFire()
+        {
+            //  적이 7.5 m — 보통 거리 유지라면 그대로 서 있거나 물러나 산탄을 영영 못 쓴다.
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                var v = View(Vector2.zero, 1000, new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(0f, 7.5f), Vector2.zero) });
+                v.Skill = KnockbackSkill.Spread;
+                var command = Brain(seed).Think(v);
+                Assert.Greater(command.Vertical, 0.3f, $"산탄을 든 봇은 다가간다(seed {seed})");
+            }
+        }
+
         [Test]
         public void 날아가는_중엔_쏘지_않고_예약도_안_민다()
         {
@@ -349,7 +385,7 @@ namespace LOP.Tests
 
             var armed = View(new Vector2(0f, 0f));
             armed.CratePosition = new Vector2(4f, 0f);
-            armed.HasBomb = true;
+            armed.Skill = KnockbackSkill.Bomb;
             Assert.AreEqual(0f, Brain().Think(armed).Horizontal, 1e-4f);
 
             //  양성 대조 - 6 m 안이면 쫓는다.

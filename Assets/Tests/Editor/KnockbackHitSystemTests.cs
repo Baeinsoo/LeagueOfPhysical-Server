@@ -103,7 +103,7 @@ namespace LOP.Tests
             var dir = pillars.Center(0).normalized;
             var behind = dir * 4.6f;
             AddBody("c", behind.x, 0f, behind.y);
-            world.Shots.Remove("a", 10);
+            world.Shots.Remove("a", 10, 0);
             world.Shots.Add(new KnockbackShot("a", 10, UnityEngine.Vector2.zero, dir));
 
             //  틱 17 선분 3.6~4.2: 시작이 이미 기둥 원 안이고, 몸 "c"의 원(3.75~)도 지난다.

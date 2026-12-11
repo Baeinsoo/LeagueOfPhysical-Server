@@ -229,8 +229,8 @@ namespace LOP
                     {
                         continue;
                     }
-                    //  날아가는 중엔 못 줍고, 받을 수 없는 아이템(최대 스탯·찬 스킬 칸)은 그대로 둔다.
-                    if (tick < body.KnockbackEndTick || KnockbackItemRoll.CanTake(loadout, gun, item.Kind) == false)
+                    //  날아가는 중엔 못 줍는다. 장착 못 하는 아이템도 줍는다(게이지로 바뀐다).
+                    if (tick < body.KnockbackEndTick)
                     {
                         continue;
                     }
@@ -248,8 +248,8 @@ namespace LOP
                     continue;
                 }
                 var taker = registry.Get(best);
-                KnockbackItemRoll.Apply(taker.Get<KnockbackLoadout>(), taker.Get<KnockbackGun>(), item.Kind, config);
-                state.TakeItem(item.Id, best);
+                var result = KnockbackItemRoll.Take(taker.Get<KnockbackLoadout>(), taker.Get<KnockbackGun>(), item.Kind, config);
+                state.TakeItem(item.Id, best, result == KnockbackTakeResult.ToGauge);
                 //  몸의 상태가 바뀌었으니 방송 판본은 TakeItem이 이미 올렸다.
             }
         }

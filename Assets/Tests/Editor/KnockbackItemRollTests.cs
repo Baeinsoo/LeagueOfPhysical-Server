@@ -12,18 +12,20 @@ namespace LOP.Tests
         public void Roll_EmptyRate20Percent()
         {
             var rng = new System.Random(1234);
-            var counts = new int[6];
+            var counts = new int[8];
             const int n = 10000;
             for (int i = 0; i < n; i++) counts[(int)KnockbackItemRoll.Roll(rng, C)]++;
 
             Assert.AreEqual(0.2, counts[0] / (double)n, 0.02, "꽝 비율");
             double filled = n - counts[0];
-            //  가중치 35·35·12·15·15 = 112
-            Assert.AreEqual(35 / 112.0, counts[(int)KnockbackItemKind.Speed] / filled, 0.03);
-            Assert.AreEqual(35 / 112.0, counts[(int)KnockbackItemKind.Range] / filled, 0.03);
-            Assert.AreEqual(12 / 112.0, counts[(int)KnockbackItemKind.Ammo] / filled, 0.03);
-            Assert.AreEqual(15 / 112.0, counts[(int)KnockbackItemKind.OneUp] / filled, 0.03);
-            Assert.AreEqual(15 / 112.0, counts[(int)KnockbackItemKind.Bomb] / filled, 0.03);
+            //  가중치 35·35·12·12·12·12 = 118, 4(옛 되살아남)는 나오지 않는다
+            Assert.AreEqual(0, counts[4]);
+            Assert.AreEqual(35 / 118.0, counts[(int)KnockbackItemKind.Speed] / filled, 0.03);
+            Assert.AreEqual(35 / 118.0, counts[(int)KnockbackItemKind.Range] / filled, 0.03);
+            Assert.AreEqual(12 / 118.0, counts[(int)KnockbackItemKind.Ammo] / filled, 0.03);
+            Assert.AreEqual(12 / 118.0, counts[(int)KnockbackItemKind.Bomb] / filled, 0.03);
+            Assert.AreEqual(12 / 118.0, counts[(int)KnockbackItemKind.Spread] / filled, 0.03);
+            Assert.AreEqual(12 / 118.0, counts[(int)KnockbackItemKind.Shield] / filled, 0.03);
         }
 
         [Test]
@@ -38,25 +40,40 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void CanTake_MaxedStatAndFullSkillSlot()
+        public void Take_MaxStat_ToGauge()
         {
             var gun = new KnockbackGun(3);
-            var l = new KnockbackLoadout();
-            Assert.IsTrue(KnockbackItemRoll.CanTake(l, gun, KnockbackItemKind.Speed));
-            l.SpeedLevel = KnockbackLoadout.MaxSpeedLevel;
-            Assert.IsFalse(KnockbackItemRoll.CanTake(l, gun, KnockbackItemKind.Speed));
-            l.RangeLevel = KnockbackLoadout.MaxRangeLevel;
-            Assert.IsFalse(KnockbackItemRoll.CanTake(l, gun, KnockbackItemKind.Range));
-            l.AmmoBonus = KnockbackLoadout.MaxAmmoBonus;
-            Assert.IsFalse(KnockbackItemRoll.CanTake(l, gun, KnockbackItemKind.Ammo));
+            var l = new KnockbackLoadout { SpeedLevel = KnockbackLoadout.MaxSpeedLevel, SuperGauge = 10 };
+            Assert.AreEqual(KnockbackTakeResult.ToGauge, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Speed, C));
+            Assert.AreEqual(KnockbackLoadout.MaxSpeedLevel, l.SpeedLevel);
+            Assert.AreEqual(25, l.SuperGauge);
 
-            Assert.IsTrue(KnockbackItemRoll.CanTake(l, gun, KnockbackItemKind.Bomb));
-            gun.HasBomb = true;
-            Assert.IsFalse(KnockbackItemRoll.CanTake(l, gun, KnockbackItemKind.OneUp), "폭탄을 들면 되살아남을 못 든다");
-            Assert.IsFalse(KnockbackItemRoll.CanTake(l, gun, KnockbackItemKind.Bomb));
-            gun.HasBomb = false;
-            l.OneUp = true;
-            Assert.IsFalse(KnockbackItemRoll.CanTake(l, gun, KnockbackItemKind.Bomb));
+            Assert.AreEqual(KnockbackTakeResult.Equipped, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Range, C), "양성 대조");
+            Assert.AreEqual(1, l.RangeLevel);
+            Assert.AreEqual(25, l.SuperGauge, "장착하면 게이지는 그대로");
+        }
+
+        [Test]
+        public void Take_SkillFull_KeepsSkill()
+        {
+            var gun = new KnockbackGun(3) { Skill = KnockbackSkill.Shield };
+            var l = new KnockbackLoadout();
+            Assert.AreEqual(KnockbackTakeResult.ToGauge, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Bomb, C));
+            Assert.AreEqual(KnockbackSkill.Shield, gun.Skill);
+            Assert.AreEqual(15, l.SuperGauge);
+
+            gun.Skill = KnockbackSkill.None;
+            Assert.AreEqual(KnockbackTakeResult.Equipped, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Spread, C));
+            Assert.AreEqual(KnockbackSkill.Spread, gun.Skill);
+        }
+
+        [Test]
+        public void Take_GaugeCapsAt100()
+        {
+            var gun = new KnockbackGun(3);
+            var l = new KnockbackLoadout { AmmoBonus = KnockbackLoadout.MaxAmmoBonus, SuperGauge = 95 };
+            Assert.AreEqual(KnockbackTakeResult.ToGauge, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Ammo, C));
+            Assert.AreEqual(100, l.SuperGauge);
         }
 
         [Test]
@@ -64,14 +81,14 @@ namespace LOP.Tests
         {
             var gun = new KnockbackGun(3) { Ammo = 1, NextReloadTick = 500 };
             var l = new KnockbackLoadout();
-            KnockbackItemRoll.Apply(l, gun, KnockbackItemKind.Ammo, C);
+            KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Ammo, C);
             Assert.AreEqual(1, l.AmmoBonus);
             Assert.AreEqual(2, gun.Ammo);
             Assert.AreEqual(500L, gun.NextReloadTick, "아직 가득이 아니면 충전은 계속");
 
             var full = new KnockbackGun(3);
             var l2 = new KnockbackLoadout();
-            KnockbackItemRoll.Apply(l2, full, KnockbackItemKind.Ammo, C);
+            KnockbackItemRoll.Take(l2, full, KnockbackItemKind.Ammo, C);
             Assert.AreEqual(4, full.Ammo, "가득이던 칸이 늘면 바로 한 발 채워진다");
             Assert.AreEqual(long.MaxValue, full.NextReloadTick);
         }

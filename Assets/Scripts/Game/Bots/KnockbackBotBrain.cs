@@ -54,7 +54,7 @@ namespace LOP
         public long CooldownEndTick;
         public long KnockbackEndTick;
         public bool Falling;
-        public bool HasBomb;
+        public KnockbackSkill Skill;
         //  떨어진(주울 수 있는) 상자 자리. 없거나 아직 떨어지기 전이면 null.
         public Vector2? CratePosition;
         //  내가 선 칸이 곧 무너질 예정(깜박이는 중)이면 그 칸의 가운데. 아니면 null.
@@ -205,7 +205,7 @@ namespace LOP
         //  집으러 갈 상자 자리. 날려지는 중이거나 이미 폭탄을 들었거나 너무 멀면 null.
         static Vector2? CrateGoal(KnockbackBotView view)
         {
-            if (view.CratePosition.HasValue == false || view.HasBomb || view.Tick < view.KnockbackEndTick)
+            if (view.CratePosition.HasValue == false || view.Skill != KnockbackSkill.None || view.Tick < view.KnockbackEndTick)
             {
                 return null;
             }
@@ -303,13 +303,22 @@ namespace LOP
                 nextStrafeFlipTick = view.Tick + Mathf.RoundToInt(Range(0.7f, 2.1f) / view.TickInterval);
             }
             var toEnemy = (enemy.Position - view.Position).normalized;
-            float radial = distance > preferredDistance + 1f ? 1f : distance < preferredDistance - 1f ? -1f : 0f;
+            //  산탄은 6 m 안에서만 쏘므로, 든 동안은 그 안으로 붙는다.
+            float preferred = view.Skill == KnockbackSkill.Spread ? Mathf.Min(preferredDistance, SpreadFireDistance - 1.5f) : preferredDistance;
+            float radial = distance > preferred + 1f ? 1f : distance < preferred - 1f ? -1f : 0f;
             var side = new Vector2(-toEnemy.y, toEnemy.x) * strafeSign * 0.7f;
             return toEnemy * radial + side;
         }
 
+        //  산탄은 퍼지므로 가까울 때만 쓴다.
+        const float SpreadFireDistance = 6f;
+
         void TryFire(KnockbackBotView view, KnockbackBotBody enemy, float distance, InputCommand command)
         {
+            if (view.Skill == KnockbackSkill.Spread && distance > SpreadFireDistance)
+            {
+                return;
+            }
             //  탄이 도착하는 동안 적이 걸어갈 만큼 앞을 겨눈다(얼마나 믿고 앞지를지는 봇마다 다르다).
             var aimPoint = enemy.Position + enemy.Velocity * (distance / view.Config.ShotSpeed) * lead;
             FireAt(view, aimPoint, command);

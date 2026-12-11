@@ -178,6 +178,11 @@ namespace LOP
                 {
                     continue;
                 }
+                if (KnockbackRules.TryShieldBlock(victim.Get<KnockbackGun>()))
+                {
+                    events.Add(new KnockbackShieldBlockEvent(id, p.UserId, p.StartTick, 0, direction, super: true));
+                    continue;
+                }
                 KnockbackRules.ApplyHit(body, velocity, direction, tick, config, tickInterval);
                 var v = velocity.Linear;
                 velocity.Linear = new System.Numerics.Vector3(v.X * config.SuperSpeedScale, v.Y, v.Z * config.SuperSpeedScale);

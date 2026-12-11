@@ -107,7 +107,7 @@ namespace LOP
                     snap.KnockbackAmmo = knockbackGun.Ammo;
                     snap.KnockbackNextReloadTick = knockbackGun.NextReloadTick;
                     snap.KnockbackCooldownEndTick = knockbackGun.CooldownEndTick;
-                    snap.KnockbackHasBomb = knockbackGun.HasBomb;
+                    snap.KnockbackSkill = (int)knockbackGun.Skill;
                 }
 
                 //  스탯·게이지는 클라 예측과 비교해 갈리면 되감는다. 아이템 없는 맵의 몸은 컴포넌트가 없어 0이다.
@@ -117,7 +117,6 @@ namespace LOP
                     snap.KnockbackSpeedLevel = knockbackLoadout.SpeedLevel;
                     snap.KnockbackRangeLevel = knockbackLoadout.RangeLevel;
                     snap.KnockbackAmmoBonus = knockbackLoadout.AmmoBonus;
-                    snap.KnockbackOneUp = knockbackLoadout.OneUp;
                     snap.KnockbackSuperGauge = knockbackLoadout.SuperGauge;
                 }
 

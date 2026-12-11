@@ -135,6 +135,7 @@ namespace LOP
                 //  읽지 않으므로 영향이 없다. 두 번씩 읽던 걸 지역변수로 한 번만 조회하도록 정리.
                 var posture = worldEntity.Get<Posture>();
                 var stamina = worldEntity.Get<Stamina>();
+                FillSkydiveSave(snap, worldEntity);
                 snap.PostureAxis = posture?.Axis ?? 0f;
                 snap.Gliding = posture?.Gliding ?? false;
                 snap.Stamina = stamina?.Current ?? 0f;
@@ -201,6 +202,12 @@ namespace LOP
         }
 
         //  남은 시간(초) → 끝나는 절대 틱. 0 이하면 0(= 해당 상태 아님).
+
+        //  저장 발판 id. 0도 진짜 발판 번호라 "없음"은 -1로 늘 명시해서 싣는다(proto 기본값 0과 섞이지 않게).
+        public static void FillSkydiveSave(EntitySnap snap, GameFramework.World.Entity entity)
+        {
+            snap.SavePadId = entity.Get<SkydiveSave>()?.PadId ?? SkydiveSave.None;
+        }
 
         //  카드 러시 판 전용. 클라가 내 선수 예측을 이 21칸으로 맞춘다(하나라도 빠지면 그 칸만 다른 어긋남을 영영 못 고친다).
         //  선수가 아닌 몸은 0(다른 모드 스냅을 키우지 않게 — 넉백 총 칸과 같은 방식). 지속은 이미 "끝나는(시작한) 절대 틱"이라 그대로 싣는다.

@@ -9,13 +9,16 @@ namespace LOP
         private readonly GameFramework.World.EntityRegistry entityRegistry;
         private readonly RetryField field;
         private readonly SkydiveConfig config;
+        private readonly GameFramework.World.IEventSink eventSink;
         private int spreadOrder;
 
-        public SkydiveRetrySystem(GameFramework.World.EntityRegistry entityRegistry, RetryField field, SkydiveConfig config)
+        public SkydiveRetrySystem(GameFramework.World.EntityRegistry entityRegistry, RetryField field, SkydiveConfig config,
+                                  GameFramework.World.IEventSink eventSink)
         {
             this.entityRegistry = entityRegistry;
             this.field = field;
             this.config = config;
+            this.eventSink = eventSink;
         }
 
         public void Tick(long tick, float deltaTime)
@@ -35,6 +38,7 @@ namespace LOP
                 if (SkydiveRetry.ShouldRetry(entity, field, out UnityEngine.Vector3 point))
                 {
                     SkydiveRespawn.ApplyAt(entity, point, config.StaminaMax, ref spreadOrder);
+                    eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(entity.Id, SkydiveRespawnCause.Retry, SkydiveSave.None) });
                 }
             }
         }

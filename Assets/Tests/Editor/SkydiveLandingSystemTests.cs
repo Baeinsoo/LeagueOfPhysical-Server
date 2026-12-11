@@ -33,7 +33,7 @@ namespace LOP.Tests
         }
 
         static SkydiveLandingSystem System(GameFramework.World.EntityRegistry registry)
-            => new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints());
+            => new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), new RecordingEventSink());
 
         [Test]
         public void 치명_속도로_착지하면_마지막_선반으로_되돌린다()
@@ -126,6 +126,60 @@ namespace LOP.Tests
             float shelfYAfterLandingTick = GameFramework.World.EntityMotionExtensions.GetPosition(diver).y;
             Assert.AreEqual(shelfYAfterFirstRespawn, shelfYAfterLandingTick, 0.001f,
                 "같은 사고인데 착지 판정이 선반을 한 번 더 되돌렸다 — 한 사고에 두 구간을 잃었다");
+        }
+    
+        [Test]
+        public void Respawn_EmitsEvent_WithLanding()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = Diver("a", 10f);
+            diver.Add(new SkydiveSave { PadId = 7 });
+            diver.Get<LandingImpact>().DownwardSpeed = 60f;
+            registry.Add(diver);
+            var sink = new RecordingEventSink();
+
+            new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
+
+            Assert.AreEqual(1, sink.Events.Count);
+            var e = (SkydiveRespawnEvent)sink.Events[0];
+            Assert.AreEqual("a", e.entityId);
+            Assert.AreEqual(SkydiveRespawnCause.Landing, e.cause);
+            Assert.AreEqual(7, e.padId);
+        }
+
+        [Test]
+        public void NoDeath_NoEvent()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = Diver("a", 10f);
+            diver.Get<LandingImpact>().DownwardSpeed = 6f;
+            registry.Add(diver);
+            var sink = new RecordingEventSink();
+
+            new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
+
+            Assert.AreEqual(0, sink.Events.Count);
+        }
+
+        [Test]
+        public void 결승한_다이버는_치명_착지여도_되돌리지_않는다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var finished = Diver("done", 10f);
+            finished.Add(new FinishState { FinishedTick = 5 });
+            finished.Get<LandingImpact>().DownwardSpeed = 60f;
+            var running = Diver("run", 10f);
+            running.Add(new FinishState());
+            running.Get<LandingImpact>().DownwardSpeed = 60f;
+            registry.Add(finished);
+            registry.Add(running);
+            var sink = new RecordingEventSink();
+
+            new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
+
+            Assert.AreEqual(10f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
+            Assert.AreEqual(1, sink.Events.Count, "대조: 안 끝난 몸만 되돌려야 한다");
+            Assert.AreEqual("run", ((SkydiveRespawnEvent)sink.Events[0]).entityId);
         }
     }
 }

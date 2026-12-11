@@ -178,7 +178,7 @@ namespace LOP
         }
 
         /// <summary>누가 아이템을 주웠다. 줍기는 반드시 이 길로 — 누가 주웠는지가 사건으로 나간다.</summary>
-        public void TakeItem(int id, string takerId, bool toGauge = false)
+        public void TakeItem(int id, string takerId, bool toGauge = false, int gaugeGain = 0)
         {
             int index = items.FindIndex(i => i.Id == id);
             if (index < 0)
@@ -186,7 +186,7 @@ namespace LOP
                 return;
             }
             var item = items[index];
-            pendingPickups.Add(new KnockbackPickupEvent(takerId, KnockbackPickupSource.Item, (int)item.Kind, item.Position, item.Id, toGauge));
+            pendingPickups.Add(new KnockbackPickupEvent(takerId, KnockbackPickupSource.Item, (int)item.Kind, item.Position, item.Id, toGauge, gaugeGain));
             items.RemoveAt(index);
             MarkChanged();
         }

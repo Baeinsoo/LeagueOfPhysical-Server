@@ -302,6 +302,20 @@ namespace LOP.Tests
             Assert.AreEqual(15, LoadoutOf("a").SuperGauge);
             Assert.AreEqual(1, state.PendingPickups.Count);
             Assert.IsTrue(state.PendingPickups[0].toGauge);
+            Assert.AreEqual(15, state.PendingPickups[0].gaugeGain);
+        }
+
+        [Test]
+        public void Pickup_ToGauge_NearFull_ReportsActualGain()
+        {
+            system.Tick(Start, Dt);
+            AddBody("a", 8f, 0f);
+            LoadoutOf("a").SpeedLevel = KnockbackLoadout.MaxSpeedLevel;
+            LoadoutOf("a").SuperGauge = 91;
+            DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f));
+            system.Tick(Start + 1, Dt);
+            Assert.AreEqual(100, LoadoutOf("a").SuperGauge);
+            Assert.AreEqual(9, state.PendingPickups[0].gaugeGain, "100에서 멈춘 만큼만 알린다");
         }
 
         [Test]

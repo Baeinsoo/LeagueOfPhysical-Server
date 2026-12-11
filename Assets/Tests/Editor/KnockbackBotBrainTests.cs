@@ -349,7 +349,7 @@ namespace LOP.Tests
 
             var armed = View(new Vector2(0f, 0f));
             armed.CratePosition = new Vector2(4f, 0f);
-            armed.HasBomb = true;
+            armed.Skill = KnockbackSkill.Bomb;
             Assert.AreEqual(0f, Brain().Think(armed).Horizontal, 1e-4f);
 
             //  양성 대조 - 6 m 안이면 쫓는다.

@@ -62,8 +62,9 @@ namespace LOP.Tests
             var c = new KnockbackConfig(120f, 6f, 10f, 12f, 2f, 0.5f, 5f, 11f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
                 new List<MountedArcheryZoneStageConfig>(), itemsEnabled: 1, capsuleEmptyChance: 0f,
                 itemWeightSpeed: kind == KnockbackItemKind.Speed ? 1 : 0, itemWeightRange: kind == KnockbackItemKind.Range ? 1 : 0,
-                itemWeightAmmo: kind == KnockbackItemKind.Ammo ? 1 : 0, itemWeightOneUp: kind == KnockbackItemKind.OneUp ? 1 : 0,
-                itemWeightBomb: kind == KnockbackItemKind.Bomb ? 1 : 0);
+                itemWeightAmmo: kind == KnockbackItemKind.Ammo ? 1 : 0,
+                itemWeightBomb: kind == KnockbackItemKind.Bomb ? 1 : 0,
+                itemWeightSpread: kind == KnockbackItemKind.Spread ? 1 : 0, itemWeightShield: kind == KnockbackItemKind.Shield ? 1 : 0);
             int cap = state.AddCapsule(at, 0);
             Assert.IsTrue(state.BreakCapsule(cap, dropTick - 1, new System.Random(1), c, "s"));
             Assert.AreEqual(kind, state.Items[state.Items.Count - 1].Kind);
@@ -311,15 +312,15 @@ namespace LOP.Tests
         {
             system.Tick(Start, Dt);
             var a = AddBody("a", 8f, 0f);
-            a.Get<KnockbackGun>().HasBomb = true;
-            DropItem(KnockbackItemKind.OneUp, new Vector2(8f, 0f));
+            a.Get<KnockbackGun>().Skill = KnockbackSkill.Bomb;
+            DropItem(KnockbackItemKind.Spread, new Vector2(8f, 0f));
             system.Tick(Start + 1, Dt);
-            Assert.IsFalse(LoadoutOf("a").OneUp);
+            Assert.AreEqual(KnockbackSkill.Bomb, a.Get<KnockbackGun>().Skill);
             Assert.AreEqual(1, state.Items.Count);
 
-            a.Get<KnockbackGun>().HasBomb = false;
+            a.Get<KnockbackGun>().Skill = KnockbackSkill.None;
             system.Tick(Start + 2, Dt);
-            Assert.IsTrue(LoadoutOf("a").OneUp, "양성 대조 - 칸이 비면 줍는다");
+            Assert.AreEqual(KnockbackSkill.Spread, a.Get<KnockbackGun>().Skill, "양성 대조 - 칸이 비면 줍는다");
             Assert.AreEqual(0, state.Items.Count);
         }
 
@@ -332,7 +333,7 @@ namespace LOP.Tests
             DropItem(KnockbackItemKind.Bomb, new Vector2(8f, 0f));
             DropItem(KnockbackItemKind.Ammo, new Vector2(8.2f, 0f));
             system.Tick(Start + 1, Dt);
-            Assert.IsTrue(a.Get<KnockbackGun>().HasBomb);
+            Assert.AreEqual(KnockbackSkill.Bomb, a.Get<KnockbackGun>().Skill);
             Assert.AreEqual(1, LoadoutOf("a").AmmoBonus);
             Assert.AreEqual(2, a.Get<KnockbackGun>().Ammo);
         }

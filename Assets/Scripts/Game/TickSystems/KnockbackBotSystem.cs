@@ -96,7 +96,7 @@ namespace LOP
                     CooldownEndTick = gun?.CooldownEndTick ?? 0,
                     KnockbackEndTick = entity.Get<KnockbackBody>()?.KnockbackEndTick ?? long.MinValue,
                     Falling = entity.Get<GameFramework.World.GroundState>() is { IsGrounded: false },
-                    HasBomb = gun?.HasBomb ?? false,
+                    Skill = gun?.Skill ?? KnockbackSkill.None,
                     CratePosition = state.Crate is { } crate && tick >= crate.LandTick ? crate.Position : (Vector2?)null,
                     WarningTileCenter = WarningTileUnder(position, tick),
                     ShotRange = config.ShotRangeFor(loadout),

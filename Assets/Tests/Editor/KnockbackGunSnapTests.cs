@@ -85,14 +85,14 @@ namespace LOP.Tests
         {
             var registry = new GameFramework.World.EntityRegistry();
             var body = Body("body-1");
-            body.Add(new KnockbackGun(3) { HasBomb = true });
+            body.Add(new KnockbackGun(3) { Skill = KnockbackSkill.Shield });
             registry.Add(body);
             var other = Body("body-2");
             other.Add(new KnockbackGun(3));
             registry.Add(other);
 
-            Assert.IsTrue(SnapOf(registry, "body-1").KnockbackHasBomb);
-            Assert.IsFalse(SnapOf(registry, "body-2").KnockbackHasBomb);
+            Assert.AreEqual((int)KnockbackSkill.Shield, SnapOf(registry, "body-1").KnockbackSkill);
+            Assert.AreEqual(0, SnapOf(registry, "body-2").KnockbackSkill);
         }
     }
 }

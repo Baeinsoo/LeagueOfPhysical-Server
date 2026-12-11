@@ -54,7 +54,7 @@ namespace LOP
         public long CooldownEndTick;
         public long KnockbackEndTick;
         public bool Falling;
-        public bool HasBomb;
+        public KnockbackSkill Skill;
         //  떨어진(주울 수 있는) 상자 자리. 없거나 아직 떨어지기 전이면 null.
         public Vector2? CratePosition;
         //  내가 선 칸이 곧 무너질 예정(깜박이는 중)이면 그 칸의 가운데. 아니면 null.
@@ -205,7 +205,7 @@ namespace LOP
         //  집으러 갈 상자 자리. 날려지는 중이거나 이미 폭탄을 들었거나 너무 멀면 null.
         static Vector2? CrateGoal(KnockbackBotView view)
         {
-            if (view.CratePosition.HasValue == false || view.HasBomb || view.Tick < view.KnockbackEndTick)
+            if (view.CratePosition.HasValue == false || view.Skill != KnockbackSkill.None || view.Tick < view.KnockbackEndTick)
             {
                 return null;
             }

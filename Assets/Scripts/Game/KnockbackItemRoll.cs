@@ -13,9 +13,10 @@ namespace LOP
             int speed = System.Math.Max(0, config.ItemWeightSpeed);
             int range = System.Math.Max(0, config.ItemWeightRange);
             int ammo = System.Math.Max(0, config.ItemWeightAmmo);
-            int oneUp = System.Math.Max(0, config.ItemWeightOneUp);
             int bomb = System.Math.Max(0, config.ItemWeightBomb);
-            int total = speed + range + ammo + oneUp + bomb;
+            int spread = System.Math.Max(0, config.ItemWeightSpread);
+            int shield = System.Math.Max(0, config.ItemWeightShield);
+            int total = speed + range + ammo + bomb + spread + shield;
             if (total <= 0)
             {
                 return KnockbackItemKind.None;
@@ -24,8 +25,9 @@ namespace LOP
             if ((pick -= speed) < 0) return KnockbackItemKind.Speed;
             if ((pick -= range) < 0) return KnockbackItemKind.Range;
             if ((pick -= ammo) < 0) return KnockbackItemKind.Ammo;
-            if ((pick -= oneUp) < 0) return KnockbackItemKind.OneUp;
-            return KnockbackItemKind.Bomb;
+            if ((pick -= bomb) < 0) return KnockbackItemKind.Bomb;
+            if ((pick -= spread) < 0) return KnockbackItemKind.Spread;
+            return KnockbackItemKind.Shield;
         }
 
         /// <summary>줍는 쪽이 받을 수 있나. 이미 최대인 스탯, 스킬 칸이 찬 스킬은 못 받는다(아이템은 남는다).</summary>
@@ -36,8 +38,9 @@ namespace LOP
                 case KnockbackItemKind.Speed: return loadout.SpeedLevel < KnockbackLoadout.MaxSpeedLevel;
                 case KnockbackItemKind.Range: return loadout.RangeLevel < KnockbackLoadout.MaxRangeLevel;
                 case KnockbackItemKind.Ammo: return loadout.AmmoBonus < KnockbackLoadout.MaxAmmoBonus;
-                case KnockbackItemKind.OneUp:
-                case KnockbackItemKind.Bomb: return loadout.SkillSlotFull(gun) == false;
+                case KnockbackItemKind.Bomb:
+                case KnockbackItemKind.Spread:
+                case KnockbackItemKind.Shield: return gun.Skill == KnockbackSkill.None;
                 default: return false;
             }
         }
@@ -57,8 +60,9 @@ namespace LOP
                         gun.NextReloadTick = long.MaxValue;
                     }
                     break;
-                case KnockbackItemKind.OneUp: loadout.OneUp = true; break;
-                case KnockbackItemKind.Bomb: gun.HasBomb = true; break;
+                case KnockbackItemKind.Bomb:
+                case KnockbackItemKind.Spread:
+                case KnockbackItemKind.Shield: gun.Skill = KnockbackItemKinds.SkillOf(kind); break;
             }
         }
     }

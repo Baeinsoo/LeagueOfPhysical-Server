@@ -12,7 +12,7 @@ namespace LOP.Tests
         //  탄 속도 30(틱당 0.6 m), 사거리 18, 몸 반지름 0.55, 탄 반지름 0.3, 폭발 반경 2.5, 캡슐 반지름 0.55, 필살기 반경 3.2·든 시간 0.3초(15틱)·속도 ×1.25
         static readonly KnockbackConfig C = new KnockbackConfig(120f, 6f, 10f, 32f, 2f, 0.5f, 5f, 21f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
             new List<MountedArcheryZoneStageConfig>(), itemsEnabled: 1, capsuleEmptyChance: 0f,
-            itemWeightSpeed: 1, itemWeightRange: 0, itemWeightAmmo: 0, itemWeightOneUp: 0, itemWeightBomb: 0);
+            itemWeightSpeed: 1, itemWeightRange: 0, itemWeightAmmo: 0, itemWeightBomb: 0, itemWeightSpread: 0, itemWeightShield: 0);
 
         sealed class FakeSink : GameFramework.World.IEventSink
         {

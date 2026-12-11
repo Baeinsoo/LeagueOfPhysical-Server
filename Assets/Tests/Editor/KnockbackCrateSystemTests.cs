@@ -42,7 +42,7 @@ namespace LOP.Tests
             return e;
         }
 
-        bool HasBomb(string id) => registry.Get(id).Get<KnockbackGun>().HasBomb;
+        bool HasBomb(string id) => registry.Get(id).Get<KnockbackGun>().Skill == KnockbackSkill.Bomb;
 
         void Announce()
         {
@@ -202,7 +202,7 @@ namespace LOP.Tests
         {
             var a = AddBody("a", 0f, 0f);
             var b = AddBody("b", 0f, 0f);
-            a.Get<KnockbackGun>().HasBomb = true;
+            a.Get<KnockbackGun>().Skill = KnockbackSkill.Bomb;
             Announce();
             MoveTo(a, state.Crate.Value.Position);
             MoveTo(b, state.Crate.Value.Position + new Vector2(0.5f, 0f));

@@ -102,6 +102,7 @@ namespace LOP.Tests
             public Vector2 ShotDirection = Vector2.right;
             public float MeZOffset;
             public bool Bomb;
+            public bool Shield;
             public KnockbackPillarLayout Pillars;
         }
 
@@ -160,6 +161,7 @@ namespace LOP.Tests
             public long End;
             public System.Numerics.Vector3 Position;
             public System.Numerics.Vector3 Velocity;
+            public KnockbackSkill Skill;
         }
 
         static MeState Read(GameFramework.World.EntityRegistry registry)
@@ -171,12 +173,14 @@ namespace LOP.Tests
                 End = me.Get<KnockbackBody>().KnockbackEndTick,
                 Position = me.Get<GameFramework.World.Transform>().Position,
                 Velocity = me.Get<GameFramework.World.Velocity>().Linear,
+                Skill = me.Get<KnockbackGun>().Skill,
             };
         }
 
         static void AssertSame(MeState s, MeState c, string label)
         {
             Assert.AreEqual(s.Damage, c.Damage, $"위험도 {label}");
+            Assert.AreEqual(s.Skill, c.Skill, $"스킬 칸 {label}");
             Assert.AreEqual(s.End, c.End, $"날림 끝 틱 {label}");
             Assert.AreEqual(s.Velocity.X, c.Velocity.X, 1e-5f, $"속도 x {label}");
             Assert.AreEqual(s.Velocity.Z, c.Velocity.Z, 1e-5f, $"속도 z {label}");
@@ -191,6 +195,11 @@ namespace LOP.Tests
             var (client, registry) = MakeClient(s);
             server.World.Shots.Add(ShotOf(s));
             client.IngestRemoteShot(ShotOf(s));
+            if (s.Shield)
+            {
+                server.Registry.Get("me").Get<KnockbackGun>().Skill = KnockbackSkill.Shield;
+                registry.Get("me").Get<KnockbackGun>().Skill = KnockbackSkill.Shield;
+            }
 
             var history = new Dictionary<long, MeState>();
             long serverHit = -1, clientHit = -1;
@@ -227,6 +236,14 @@ namespace LOP.Tests
         public void 보통_탄_맞음_예측이_서버와_같은_틱_같은_값()
         {
             RunSideBySide(new Setup(), expectHit: true);
+        }
+
+        [Test]
+        public void OwnHitParity_Shield()
+        {
+            var history = RunSideBySide(new Setup { Shield = true }, expectHit: false);
+            Assert.AreEqual(KnockbackSkill.None, history[Now].Skill, "서버에서 실제로 막아야 시험이 의미 있다");
+            Assert.AreEqual(KnockbackSkill.Shield, history[FireTick].Skill);
         }
 
         [Test]

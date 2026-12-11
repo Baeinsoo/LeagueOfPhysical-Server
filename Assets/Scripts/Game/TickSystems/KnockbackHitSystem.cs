@@ -26,6 +26,8 @@ namespace LOP
         private readonly List<(KnockbackShot shot, string victimId)> hitScratch = new List<(KnockbackShot, string)>();
         private readonly KnockbackShot[] singleShot = new KnockbackShot[1];
         private readonly HashSet<(string, long)> exploded = new HashSet<(string, long)>();
+        //  같은 산탄(쏜 사람·쏜 틱)이 이미 민 몸 — 다른 갈래는 그 몸을 지나간다. 그 산탄 탄이 다 사라지면 지운다.
+        private readonly HashSet<(string shooterId, long fireTick, string victimId)> volleyHits = new HashSet<(string, long, string)>();
         private readonly List<KnockbackShot> bombScratch = new List<KnockbackShot>();
         private readonly List<GameFramework.World.WorldEvent> events = new List<GameFramework.World.WorldEvent>();
         private readonly List<(int id, Vector2 position)> aliveCapsules = new List<(int, Vector2)>();
@@ -65,7 +67,8 @@ namespace LOP
                 foreach (var target in targets)
                 {
                     state.Team.TryGetValue(target.id, out int targetTeam);
-                    if (!KnockbackTeams.SameTeam(shooterTeam, targetTeam))
+                    if (!KnockbackTeams.SameTeam(shooterTeam, targetTeam)
+                        && KnockbackHits.AlreadyHitByVolley(volleyHits, shots[i], target.id) == false)
                     {
                         shotTargets.Add(target);
                     }
@@ -131,6 +134,11 @@ namespace LOP
                 {
                     continue;
                 }
+                if (KnockbackRules.TryShieldBlock(victim.Get<KnockbackGun>()))
+                {
+                    events.Add(new KnockbackShieldBlockEvent(id, shot.ShooterId, shot.FireTick, shot.Lane, direction));
+                    continue;
+                }
                 KnockbackRules.ApplyHit(body, velocity, direction, tick, config, tickInterval);
                 state.Credit.RecordShotHit(id, shot.ShooterId, tick);
                 events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, id, direction, shot.Lane));
@@ -194,6 +202,18 @@ namespace LOP
             }
         }
 
+        private bool HasVolleyShot(string shooterId, long fireTick)
+        {
+            foreach (var shot in world.Shots.Shots)
+            {
+                if (shot.FireTick == fireTick && shot.ShooterId == shooterId)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private bool BlockedByPillar(in KnockbackShot shot, long tick)
         {
             KnockbackHits.Segment(shot, tick, config, tickInterval, out var from, out var to);
@@ -212,6 +232,7 @@ namespace LOP
         {
             if (tick < world.GameplayStartTick || world.Shots.Shots.Count == 0)
             {
+                volleyHits.Clear();
                 return;
             }
 
@@ -270,6 +291,11 @@ namespace LOP
                     continue;
                 }
 
+                //  같은 틱에 같은 산탄의 두 갈래가 한 몸에 닿으면 앞 갈래만 민다 — 뒤 갈래는 지나간다.
+                if (KnockbackHits.AlreadyHitByVolley(volleyHits, shot, victimId))
+                {
+                    continue;
+                }
                 var victim = registry.Get(victimId);
                 var body = victim.Get<KnockbackBody>();
                 var velocity = victim.Get<GameFramework.World.Velocity>();
@@ -277,8 +303,14 @@ namespace LOP
                 {
                     continue;
                 }
-                KnockbackRules.ApplyHit(body, velocity, shot.Direction, tick, config, tickInterval);
+                volleyHits.Add((shot.ShooterId, shot.FireTick, victimId));
                 world.RemoveShot(shot.ShooterId, shot.FireTick, shot.Lane);
+                if (KnockbackRules.TryShieldBlock(victim.Get<KnockbackGun>()))
+                {
+                    events.Add(new KnockbackShieldBlockEvent(victimId, shot.ShooterId, shot.FireTick, shot.Lane, shot.Direction));
+                    continue;
+                }
+                KnockbackRules.ApplyHit(body, velocity, shot.Direction, tick, config, tickInterval);
                 state.Credit.RecordShotHit(victimId, shot.ShooterId, tick);
                 events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, victimId, shot.Direction, shot.Lane));
                 KnockbackSuperSystem.AddGauge(registry.Get(shot.ShooterId), config.SuperGainHit);
@@ -306,6 +338,11 @@ namespace LOP
             if (config.CrackEnabled)
             {
                 CrackFloorAtRangeEnd(tick);
+            }
+
+            if (volleyHits.Count > 0)
+            {
+                volleyHits.RemoveWhere(k => HasVolleyShot(k.shooterId, k.fireTick) == false);
             }
 
             if (events.Count == 0)

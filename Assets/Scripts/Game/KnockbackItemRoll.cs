@@ -1,5 +1,7 @@
 namespace LOP
 {
+    public enum KnockbackTakeResult { Equipped, ToGauge }
+
     /// <summary>캡슐 뽑기와 아이템 줍기 규칙(서버).</summary>
     public static class KnockbackItemRoll
     {
@@ -30,8 +32,8 @@ namespace LOP
             return KnockbackItemKind.Shield;
         }
 
-        /// <summary>줍는 쪽이 받을 수 있나. 이미 최대인 스탯, 스킬 칸이 찬 스킬은 못 받는다(아이템은 남는다).</summary>
-        public static bool CanTake(KnockbackLoadout loadout, KnockbackGun gun, KnockbackItemKind kind)
+        //  장착할 수 있나. 최대인 스탯, 찬 스킬 칸은 장착하지 못한다(그때는 게이지로 바뀐다).
+        private static bool CanEquip(KnockbackLoadout loadout, KnockbackGun gun, KnockbackItemKind kind)
         {
             switch (kind)
             {
@@ -45,7 +47,19 @@ namespace LOP
             }
         }
 
-        public static void Apply(KnockbackLoadout loadout, KnockbackGun gun, KnockbackItemKind kind, KnockbackConfig config)
+        /// <summary>아이템을 줍는다 — 늘 줍는다. 장착하지 못하면 필살기 게이지로 바꾼다(100 상한, 든 스킬은 그대로).</summary>
+        public static KnockbackTakeResult Take(KnockbackLoadout loadout, KnockbackGun gun, KnockbackItemKind kind, KnockbackConfig config)
+        {
+            if (CanEquip(loadout, gun, kind) == false)
+            {
+                loadout.SuperGauge = System.Math.Min(KnockbackLoadout.MaxSuperGauge, loadout.SuperGauge + System.Math.Max(0, config.ItemOverflowGauge));
+                return KnockbackTakeResult.ToGauge;
+            }
+            Equip(loadout, gun, kind, config);
+            return KnockbackTakeResult.Equipped;
+        }
+
+        private static void Equip(KnockbackLoadout loadout, KnockbackGun gun, KnockbackItemKind kind, KnockbackConfig config)
         {
             switch (kind)
             {

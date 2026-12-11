@@ -101,6 +101,29 @@ namespace LOP.Tests
             Assert.AreEqual(0f, fire.AimYaw, 9f);
         }
 
+        static bool FiresWithin80(System.Func<long, KnockbackBotView> Make)
+        {
+            var brain = Brain();
+            for (int i = 0; i < 80; i++)
+            {
+                if (brain.Think(Make(1000 + i)).Fire) return true;
+            }
+            return false;
+        }
+
+        [Test]
+        public void Spread_HoldsFireBeyond6m()
+        {
+            KnockbackBotView At(float z, long tick)
+            {
+                var v = View(Vector2.zero, tick, new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(0f, z), Vector2.zero) });
+                v.Skill = KnockbackSkill.Spread;
+                return v;
+            }
+            Assert.IsFalse(FiresWithin80(t => At(10f, t)), "산탄은 멀리선 아낀다");
+            Assert.IsTrue(FiresWithin80(t => At(5f, t)), "6 m 안이면 쏜다");
+        }
+
         [Test]
         public void 날아가는_중엔_쏘지_않고_예약도_안_민다()
         {

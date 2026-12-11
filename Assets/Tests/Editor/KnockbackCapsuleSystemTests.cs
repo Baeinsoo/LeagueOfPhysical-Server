@@ -290,38 +290,36 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void Pickup_SkipsMaxedStat()
+        public void Pickup_ToGauge_RemovesItem_EventFlag()
         {
             system.Tick(Start, Dt);
             var a = AddBody("a", 8f, 0f);
-            var b = AddBody("b", 9f, 0f);
             LoadoutOf("a").SpeedLevel = KnockbackLoadout.MaxSpeedLevel;
             DropItem(KnockbackItemKind.Speed, new Vector2(8f, 0f));
             system.Tick(Start + 1, Dt);
             Assert.AreEqual(KnockbackLoadout.MaxSpeedLevel, LoadoutOf("a").SpeedLevel);
-            Assert.AreEqual(1, state.Items.Count, "받을 수 없으면 아이템은 남는다");
-
-            MoveTo(b, new Vector2(8.5f, 0f));
-            system.Tick(Start + 2, Dt);
-            Assert.AreEqual(1, LoadoutOf("b").SpeedLevel, "다른 사람 몫");
-            Assert.AreEqual(0, state.Items.Count);
+            Assert.AreEqual(0, state.Items.Count, "받을 수 없어도 줍는다");
+            Assert.AreEqual(15, LoadoutOf("a").SuperGauge);
+            Assert.AreEqual(1, state.PendingPickups.Count);
+            Assert.IsTrue(state.PendingPickups[0].toGauge);
         }
 
         [Test]
-        public void Pickup_SkipsFullSkillSlot()
+        public void Pickup_FullSkillSlot_ToGauge_KeepsSkill()
         {
             system.Tick(Start, Dt);
             var a = AddBody("a", 8f, 0f);
             a.Get<KnockbackGun>().Skill = KnockbackSkill.Bomb;
             DropItem(KnockbackItemKind.Spread, new Vector2(8f, 0f));
+            DropItem(KnockbackItemKind.Range, new Vector2(8.1f, 0f));
             system.Tick(Start + 1, Dt);
             Assert.AreEqual(KnockbackSkill.Bomb, a.Get<KnockbackGun>().Skill);
-            Assert.AreEqual(1, state.Items.Count);
-
-            a.Get<KnockbackGun>().Skill = KnockbackSkill.None;
-            system.Tick(Start + 2, Dt);
-            Assert.AreEqual(KnockbackSkill.Spread, a.Get<KnockbackGun>().Skill, "양성 대조 - 칸이 비면 줍는다");
             Assert.AreEqual(0, state.Items.Count);
+            Assert.AreEqual(15, LoadoutOf("a").SuperGauge);
+            Assert.AreEqual(2, state.PendingPickups.Count);
+            int toGauge = 0;
+            foreach (var p in state.PendingPickups) if (p.toGauge) toGauge++;
+            Assert.AreEqual(1, toGauge, "장착한 사거리는 게이지가 아니다");
         }
 
         [Test]

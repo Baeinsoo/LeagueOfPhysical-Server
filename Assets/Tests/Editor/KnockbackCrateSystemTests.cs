@@ -198,6 +198,18 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void Crate_SkillFull_StaysOnFloor()
+        {
+            var a = AddBody("a", 0f, 0f);
+            a.Get<KnockbackGun>().Skill = KnockbackSkill.Spread;
+            Announce();
+            MoveTo(a, state.Crate.Value.Position);
+            system.Tick(Land, Dt);
+            Assert.IsTrue(state.Crate.HasValue, "아이템 없는 맵 상자는 바닥에 남는다");
+            Assert.AreEqual(KnockbackSkill.Spread, a.Get<KnockbackGun>().Skill);
+        }
+
+        [Test]
         public void 이미_폭탄을_든_몸은_줍지_않는다()
         {
             var a = AddBody("a", 0f, 0f);

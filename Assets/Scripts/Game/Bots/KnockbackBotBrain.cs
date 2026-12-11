@@ -308,8 +308,15 @@ namespace LOP
             return toEnemy * radial + side;
         }
 
+        //  산탄은 퍼지므로 가까울 때만 쓴다.
+        const float SpreadFireDistance = 6f;
+
         void TryFire(KnockbackBotView view, KnockbackBotBody enemy, float distance, InputCommand command)
         {
+            if (view.Skill == KnockbackSkill.Spread && distance > SpreadFireDistance)
+            {
+                return;
+            }
             //  탄이 도착하는 동안 적이 걸어갈 만큼 앞을 겨눈다(얼마나 믿고 앞지를지는 봇마다 다르다).
             var aimPoint = enemy.Position + enemy.Velocity * (distance / view.Config.ShotSpeed) * lead;
             FireAt(view, aimPoint, command);

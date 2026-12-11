@@ -303,7 +303,9 @@ namespace LOP
                 nextStrafeFlipTick = view.Tick + Mathf.RoundToInt(Range(0.7f, 2.1f) / view.TickInterval);
             }
             var toEnemy = (enemy.Position - view.Position).normalized;
-            float radial = distance > preferredDistance + 1f ? 1f : distance < preferredDistance - 1f ? -1f : 0f;
+            //  산탄은 6 m 안에서만 쏘므로, 든 동안은 그 안으로 붙는다.
+            float preferred = view.Skill == KnockbackSkill.Spread ? Mathf.Min(preferredDistance, SpreadFireDistance - 1.5f) : preferredDistance;
+            float radial = distance > preferred + 1f ? 1f : distance < preferred - 1f ? -1f : 0f;
             var side = new Vector2(-toEnemy.y, toEnemy.x) * strafeSign * 0.7f;
             return toEnemy * radial + side;
         }

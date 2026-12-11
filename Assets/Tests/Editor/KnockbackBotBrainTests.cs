@@ -125,6 +125,19 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void Spread_ClosesInToFire()
+        {
+            //  적이 7.5 m — 보통 거리 유지라면 그대로 서 있거나 물러나 산탄을 영영 못 쓴다.
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                var v = View(Vector2.zero, 1000, new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(0f, 7.5f), Vector2.zero) });
+                v.Skill = KnockbackSkill.Spread;
+                var command = Brain(seed).Think(v);
+                Assert.Greater(command.Vertical, 0.3f, $"산탄을 든 봇은 다가간다(seed {seed})");
+            }
+        }
+
+        [Test]
         public void 날아가는_중엔_쏘지_않고_예약도_안_민다()
         {
             var enemies = new List<KnockbackBotBody> { new KnockbackBotBody("enemy", new Vector2(0f, 10f), Vector2.zero) };

@@ -17,6 +17,7 @@ namespace LOP
         private readonly DoorField doorField;
         private readonly SkydiveConfig config;
         private readonly CheckpointField checkpoints;
+        private readonly GameFramework.World.IEventSink eventSink;
         private readonly SavePadField savePads;   // 비어 있으면 옛 자동 체크포인트
 
         //  선반별 부활 순번(spread용) — 문 판정만의 상태다. 레이저의 respawnCounts와 공유하지
@@ -28,12 +29,14 @@ namespace LOP
                                  DoorField doorField,
                                  SkydiveConfig config,
                                  CheckpointField checkpoints,
+                                 GameFramework.World.IEventSink eventSink,
                                  SavePadField savePads = null)
         {
             this.entityRegistry = entityRegistry;
             this.doorField = doorField;
             this.config = config;
             this.checkpoints = checkpoints;
+            this.eventSink = eventSink;
             this.savePads = savePads;
         }
 
@@ -63,6 +66,7 @@ namespace LOP
         private void Respawn(GameFramework.World.Entity diver, float deathY)
         {
             //  맵이 이 시스템보다 늦게 뜬다 — 생성 때 복사하지 말고 지금 읽는다.
+            int padId = diver.Get<SkydiveSave>()?.PadId ?? SkydiveSave.None;
             var shelfYs = checkpoints.ShelfYs;
             float spawnY = checkpoints.SpawnY;
             var respawnPoints = checkpoints.RespawnPoints;
@@ -70,6 +74,7 @@ namespace LOP
             respawnCounts.TryGetValue(shelfY, out int order);
             SkydiveRespawn.To(diver, deathY, config, shelfYs, spawnY, respawnPoints, ref order, savePads);
             respawnCounts[shelfY] = order;
+            eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(diver.Id, SkydiveRespawnCause.Door, padId) });
         }
 
         //  걸러내는 기준은 SkydiveLaserSystem.CollectDivers와 같아야 한다 — 판정 대상 집합이

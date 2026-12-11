@@ -53,7 +53,7 @@ namespace LOP.Tests
         }
 
         static SkydiveDoorSystem BuildSystem(GameFramework.World.EntityRegistry registry, DoorField doorField)
-            => new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints());
+            => new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), new RecordingEventSink());
 
         [Test]
         public void 닫힌_문_안에_있으면_마지막_선반으로_되돌아간다()
@@ -168,6 +168,53 @@ namespace LOP.Tests
 
                 //  클라가 이 카운트 변화를 보고 보간 대신 스냅 처리한다 — 부활은 이어지는 이동이 아니다.
                 Assert.AreEqual(1, diver.Get<GameFramework.World.Transform>().TeleportCount);
+            }
+            finally
+            {
+                Object.DestroyImmediate(door.gameObject);
+            }
+        }
+    
+        [Test]
+        public void Respawn_EmitsEvent_WithDoor()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = Diver("diver-1", new Vector3(0f, 99.8f, 0f));
+            diver.Add(new SkydiveSave { PadId = 7 });
+            registry.Add(diver);
+            var doorField = new DoorField();
+            var door = PlaceDoor(period: 20, openTicks: 6, moveTicks: 4);
+            var sink = new RecordingEventSink();
+            try
+            {
+                doorField.Add(door);
+                new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(12, DeltaTime);
+
+                Assert.AreEqual(1, sink.Events.Count);
+                var e = (SkydiveRespawnEvent)sink.Events[0];
+                Assert.AreEqual("diver-1", e.entityId);
+                Assert.AreEqual(SkydiveRespawnCause.Door, e.cause);
+                Assert.AreEqual(7, e.padId);
+            }
+            finally
+            {
+                Object.DestroyImmediate(door.gameObject);
+            }
+        }
+
+        [Test]
+        public void NoDeath_NoEvent()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            registry.Add(Diver("diver-1", new Vector3(0f, 99.8f, 0f)));
+            var doorField = new DoorField();
+            var door = PlaceDoor(period: 20, openTicks: 6, moveTicks: 4);
+            var sink = new RecordingEventSink();
+            try
+            {
+                doorField.Add(door);
+                new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, DeltaTime);
+                Assert.AreEqual(0, sink.Events.Count);
             }
             finally
             {

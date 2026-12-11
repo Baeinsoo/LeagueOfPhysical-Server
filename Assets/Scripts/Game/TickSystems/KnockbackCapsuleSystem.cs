@@ -248,8 +248,10 @@ namespace LOP
                     continue;
                 }
                 var taker = registry.Get(best);
-                var result = KnockbackItemRoll.Take(taker.Get<KnockbackLoadout>(), taker.Get<KnockbackGun>(), item.Kind, config);
-                state.TakeItem(item.Id, best, result == KnockbackTakeResult.ToGauge);
+                var takerLoadout = taker.Get<KnockbackLoadout>();
+                int gaugeBefore = takerLoadout.SuperGauge;
+                var result = KnockbackItemRoll.Take(takerLoadout, taker.Get<KnockbackGun>(), item.Kind, config);
+                state.TakeItem(item.Id, best, result == KnockbackTakeResult.ToGauge, takerLoadout.SuperGauge - gaugeBefore);
                 //  몸의 상태가 바뀌었으니 방송 판본은 TakeItem이 이미 올렸다.
             }
         }

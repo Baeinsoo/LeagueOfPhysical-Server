@@ -252,5 +252,30 @@ namespace LOP.Tests
 
             Assert.AreEqual(0, sink.Events.Count);
         }
+
+        [Test]
+        public void 결승한_다이버는_빔을_지나도_되돌리지_않는다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var finished = Diver("done", new Vector3(0f, 1650f, 0f));
+            finished.Add(new FinishState { FinishedTick = 1 });
+            var running = Diver("run", new Vector3(0f, 1650f, 0f));
+            running.Add(new FinishState());
+            registry.Add(finished);
+            registry.Add(running);
+            var laserField = new LaserField();
+            laserField.Add(CrossingLaser());
+            var sink = new RecordingEventSink();
+            var system = new SkydiveLaserSystem(registry, laserField, Config(), SkydiveTestCourse.Checkpoints(), sink);
+
+            system.Tick(1, DeltaTime);
+            finished.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
+            running.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
+            system.Tick(2, DeltaTime);
+
+            Assert.AreEqual(1550f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
+            Assert.AreEqual(1, sink.Events.Count, "대조: 안 끝난 몸만 되돌려야 한다");
+            Assert.AreEqual("run", ((SkydiveRespawnEvent)sink.Events[0]).entityId);
+        }
     }
 }

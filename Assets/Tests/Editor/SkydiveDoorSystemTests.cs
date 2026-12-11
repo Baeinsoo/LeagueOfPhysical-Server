@@ -221,5 +221,33 @@ namespace LOP.Tests
                 Object.DestroyImmediate(door.gameObject);
             }
         }
+
+        [Test]
+        public void 결승한_다이버는_닫힌_문에_끼어도_되돌리지_않는다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var finished = Diver("done", new Vector3(0f, 99.8f, 0f));
+            finished.Add(new FinishState { FinishedTick = 5 });
+            var running = Diver("run", new Vector3(0f, 99.8f, 0f));
+            running.Add(new FinishState());
+            registry.Add(finished);
+            registry.Add(running);
+            var doorField = new DoorField();
+            var door = PlaceDoor(period: 20, openTicks: 6, moveTicks: 4);
+            var sink = new RecordingEventSink();
+            try
+            {
+                doorField.Add(door);
+                new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(12, DeltaTime);
+
+                Assert.AreEqual(99.8f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
+                Assert.AreEqual(1, sink.Events.Count, "대조: 안 끝난 몸만 되돌려야 한다");
+                Assert.AreEqual("run", ((SkydiveRespawnEvent)sink.Events[0]).entityId);
+            }
+            finally
+            {
+                Object.DestroyImmediate(door.gameObject);
+            }
+        }
     }
 }

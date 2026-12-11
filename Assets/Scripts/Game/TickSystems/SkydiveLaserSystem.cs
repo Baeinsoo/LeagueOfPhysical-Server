@@ -156,6 +156,11 @@ namespace LOP
                 {
                     continue;
                 }
+                //  결승한 몸은 되돌리지 않는다 — 잡힘은 End 전에 정해져, 같은 틱에 빔·문에 닿아도 이미 이긴 사람이다(SkydiveRetry와 같은 기준).
+                if (entity.Get<FinishState>()?.Finished ?? false)
+                {
+                    continue;
+                }
                 divers.Add(entity);
             }
         }

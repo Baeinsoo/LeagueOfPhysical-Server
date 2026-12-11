@@ -160,5 +160,26 @@ namespace LOP.Tests
 
             Assert.AreEqual(0, sink.Events.Count);
         }
+
+        [Test]
+        public void 결승한_다이버는_치명_착지여도_되돌리지_않는다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var finished = Diver("done", 10f);
+            finished.Add(new FinishState { FinishedTick = 5 });
+            finished.Get<LandingImpact>().DownwardSpeed = 60f;
+            var running = Diver("run", 10f);
+            running.Add(new FinishState());
+            running.Get<LandingImpact>().DownwardSpeed = 60f;
+            registry.Add(finished);
+            registry.Add(running);
+            var sink = new RecordingEventSink();
+
+            new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
+
+            Assert.AreEqual(10f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
+            Assert.AreEqual(1, sink.Events.Count, "대조: 안 끝난 몸만 되돌려야 한다");
+            Assert.AreEqual("run", ((SkydiveRespawnEvent)sink.Events[0]).entityId);
+        }
     }
 }

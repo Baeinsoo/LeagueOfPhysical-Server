@@ -200,12 +200,11 @@ namespace LOP
             return entitySnapList.ToArray();
         }
 
-        //  남은 시간(초) → 끝나는 절대 틱. 0 이하면 0(= 해당 상태 아님).
-
-        //  저장 발판 id. 0도 진짜 발판 번호라 "없음"은 -1로 늘 명시해서 싣는다(proto 기본값 0과 섞이지 않게).
+        //  저장 발판 번호 + 1. 0 = 없음(proto 기본값이라 아예 안 실린다). 스카이다이브 몸에만 쓴다.
         public static void FillSkydiveSave(EntitySnap snap, GameFramework.World.Entity entity)
         {
-            snap.SavePadId = entity.Get<SkydiveSave>()?.PadId ?? SkydiveSave.None;
+            var save = entity.Get<SkydiveSave>();
+            snap.SavePadId = save != null && save.PadId >= 0 ? save.PadId + 1 : 0;
         }
 
         //  카드 러시 판 전용. 클라가 내 선수 예측을 이 21칸으로 맞춘다(하나라도 빠지면 그 칸만 다른 어긋남을 영영 못 고친다).

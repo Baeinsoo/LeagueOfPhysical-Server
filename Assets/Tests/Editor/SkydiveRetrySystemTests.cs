@@ -80,7 +80,7 @@ namespace LOP.Tests
             var e = (SkydiveRespawnEvent)sink.Events[0];
             Assert.AreEqual("a", e.entityId);
             Assert.AreEqual(SkydiveRespawnCause.Retry, e.cause);
-            Assert.AreEqual(7, e.padId);
+            Assert.AreEqual(SkydiveSave.None, e.padId, "재도전은 저장 발판으로 가지 않는다");
         }
 
         [Test]

@@ -37,9 +37,8 @@ namespace LOP
                 }
                 if (SkydiveRetry.ShouldRetry(entity, field, out UnityEngine.Vector3 point))
                 {
-                    int padId = entity.Get<SkydiveSave>()?.PadId ?? SkydiveSave.None;
                     SkydiveRespawn.ApplyAt(entity, point, config.StaminaMax, ref spreadOrder);
-                    eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(entity.Id, SkydiveRespawnCause.Retry, padId) });
+                    eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(entity.Id, SkydiveRespawnCause.Retry, SkydiveSave.None) });
                 }
             }
         }

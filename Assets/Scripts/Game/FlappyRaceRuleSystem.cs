@@ -14,7 +14,8 @@ namespace LOP
     {
         // 맵에 스폰 마커가 없을 때만 쓰는 폴백 간격. 같은 자리에 겹쳐 세우면 누가 누군지 안 보인다.
         private const float SpawnSpacingY = 2f;
-        private const string BirdVisualId = "Assets/Art/Characters/FlappyBird/Bird.prefab";
+        //  몸은 다른 모드처럼 치비다. 새는 클라가 꾸미기 칸 wing_mount에서 골라 그림 탈것으로 붙인다.
+        public const string BodyVisualId = "Assets/Characters/Chibi/Chibi.prefab";
 
         private readonly IRoomDataStore roomDataStore;
         private readonly EntitySpawner entitySpawner;
@@ -81,18 +82,25 @@ namespace LOP
                 chaserSystem.Watch(entityId);
                 comboTally.Watch(entityId, playerList[i]);
 
-                entitySpawner.Spawn(new CharacterCreationData
-                {
-                    userId = playerList[i],
-                    entityId = entityId,
-                    visualId = BirdVisualId,
-                    characterCode = "",
-                    position = position,
-                    rotation = Vector3.zero,
-                    velocity = Vector3.zero,
-                    look = PlayerLookResolver.Resolve(roomDataStore.looks, playerList[i], i),
-                });
+                entitySpawner.Spawn(CreationDataFor(playerList[i], entityId, position,
+                    PlayerLookResolver.Resolve(roomDataStore.looks, playerList[i], i)));
             }
+        }
+
+        /// <summary>플래피 몸 하나의 생성 데이터. 몸은 치비 — 새는 클라가 룩의 wing_mount 칸으로 골라 붙인다.</summary>
+        public static CharacterCreationData CreationDataFor(string userId, string entityId, Vector3 position, PlayerLook look)
+        {
+            return new CharacterCreationData
+            {
+                userId = userId,
+                entityId = entityId,
+                visualId = BodyVisualId,
+                characterCode = "",
+                position = position,
+                rotation = Vector3.zero,
+                velocity = Vector3.zero,
+                look = look,
+            };
         }
 
         //  결승선은 맵이 정한다(스폰 지점과 같은 이유). 비활성 마커까지 찾는다 — 보일 필요가 없어

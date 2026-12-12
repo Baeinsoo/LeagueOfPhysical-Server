@@ -58,5 +58,22 @@ namespace LOP.Tests
 
             Assert.AreEqual(1, snap.SavePadId);
         }
+
+        [Test]
+        public void 스냅에_스태미나_탈진이_실린다()
+        {
+            var tired = new GameFramework.World.Entity("a");
+            tired.Add(new Stamina { Current = 30f, Exhausted = true });
+            var fresh = new GameFramework.World.Entity("b");
+            fresh.Add(new Stamina { Current = 30f });
+            var snapA = new EntitySnap();
+            var snapB = new EntitySnap { StaminaExhausted = true };
+
+            EntitySnapshotBroadcastSystem.FillStaminaExhausted(snapA, tired);
+            EntitySnapshotBroadcastSystem.FillStaminaExhausted(snapB, fresh);
+
+            Assert.IsTrue(snapA.StaminaExhausted);
+            Assert.IsFalse(snapB.StaminaExhausted);
+        }
     }
 }

@@ -203,7 +203,7 @@ namespace LOP
         }
 
         //  저장 발판 번호 + 1. 0 = 없음(proto 기본값이라 아예 안 실린다). 스카이다이브 몸에만 쓴다.
-        //  바닥난 뒤 아직 다 안 찼나 — 클라 고리 색(빨강으로 차기)만 쓴다. 재접속처럼 클라가 모르는 경우를 맞춘다.
+        //  탈진(바닥난 뒤 30% 안 찼나 — 활공 못 함). 클라 예측·고리 색이 쓴다.
         public static void FillStaminaExhausted(EntitySnap snap, GameFramework.World.Entity entity)
         {
             snap.StaminaExhausted = entity.Get<Stamina>()?.Exhausted ?? false;

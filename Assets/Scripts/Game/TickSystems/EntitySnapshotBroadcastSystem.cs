@@ -129,12 +129,13 @@ namespace LOP
                     snap.AbilityEndTick = activation.Value.RecoveryEndTick;
                 }
 
+                FillSkydiveSave(snap, worldEntity);
+
                 //  Skydive 전용 필드. 이 컴포넌트가 없는 게임(Flappy·FlapWang·판치기)에서는
                 //  posture/stamina가 null이라 기본값(0/false)이 나가고, 그 게임들은 이 필드를
                 //  읽지 않으므로 영향이 없다. 두 번씩 읽던 걸 지역변수로 한 번만 조회하도록 정리.
                 var posture = worldEntity.Get<Posture>();
                 var stamina = worldEntity.Get<Stamina>();
-                FillSkydiveSave(snap, worldEntity);
                 snap.PostureAxis = posture?.Axis ?? 0f;
                 snap.Gliding = posture?.Gliding ?? false;
                 snap.Stamina = stamina?.Current ?? 0f;

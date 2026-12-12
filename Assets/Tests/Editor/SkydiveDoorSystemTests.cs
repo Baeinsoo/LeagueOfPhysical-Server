@@ -174,9 +174,9 @@ namespace LOP.Tests
                 Object.DestroyImmediate(door.gameObject);
             }
         }
-    
+
         [Test]
-        public void Respawn_EmitsEvent_WithDoor()
+        public void 문에_끼어_되돌리면_되돌림_사건을_문_원인으로_보낸다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             var diver = Diver("diver-1", new Vector3(0f, 99.8f, 0f));
@@ -203,7 +203,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void NoDeath_NoEvent()
+        public void 되돌리지_않으면_사건도_없다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             registry.Add(Diver("diver-1", new Vector3(0f, 99.8f, 0f)));

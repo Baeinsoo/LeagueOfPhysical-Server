@@ -127,9 +127,9 @@ namespace LOP.Tests
             Assert.AreEqual(shelfYAfterFirstRespawn, shelfYAfterLandingTick, 0.001f,
                 "같은 사고인데 착지 판정이 선반을 한 번 더 되돌렸다 — 한 사고에 두 구간을 잃었다");
         }
-    
+
         [Test]
-        public void Respawn_EmitsEvent_WithLanding()
+        public void 치명_착지로_되돌리면_되돌림_사건을_착지_원인으로_보낸다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             var diver = Diver("a", 10f);
@@ -148,7 +148,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void NoDeath_NoEvent()
+        public void 되돌리지_않으면_사건도_없다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             var diver = Diver("a", 10f);

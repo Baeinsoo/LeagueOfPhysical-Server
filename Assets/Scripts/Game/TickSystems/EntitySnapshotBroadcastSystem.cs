@@ -147,6 +147,7 @@ namespace LOP
                 //  "잔고 0인데 EmergencyRemaining도 0"으로 보고 곧바로 접어 버려 남이 그 1초
                 //  구제 구간 내내 자유낙하로 보인다(다음 스냅이 와야 되돌아옴 = 러버밴딩).
                 snap.EmergencyRemaining = stamina?.EmergencyRemaining ?? 0f;
+                FillStaminaExhausted(snap, worldEntity);
                 //  태풍의 눈 몸개그 장애물 — 서버만 맞은 경우 클라가 이것으로 알고 되감는다. 없는 게임은 0.
                 var storm = worldEntity.Get<StormState>();
                 if (storm != null)
@@ -202,6 +203,12 @@ namespace LOP
         }
 
         //  저장 발판 번호 + 1. 0 = 없음(proto 기본값이라 아예 안 실린다). 스카이다이브 몸에만 쓴다.
+        //  바닥난 뒤 아직 다 안 찼나 — 클라 고리 색(빨강으로 차기)만 쓴다. 재접속처럼 클라가 모르는 경우를 맞춘다.
+        public static void FillStaminaExhausted(EntitySnap snap, GameFramework.World.Entity entity)
+        {
+            snap.StaminaExhausted = entity.Get<Stamina>()?.Exhausted ?? false;
+        }
+
         public static void FillSkydiveSave(EntitySnap snap, GameFramework.World.Entity entity)
         {
             var save = entity.Get<SkydiveSave>();

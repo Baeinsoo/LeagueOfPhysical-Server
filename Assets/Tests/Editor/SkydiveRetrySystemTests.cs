@@ -62,9 +62,9 @@ namespace LOP.Tests
 
             Assert.AreEqual(40f, GameFramework.World.EntityMotionExtensions.GetPosition(diver).y, 1e-3f);
         }
-    
+
         [Test]
-        public void Respawn_EmitsEvent_WithRetry()
+        public void 재도전하면_되돌림_사건을_재도전_원인으로_보낸다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             var diver = Diver("a", new Vector3(5f, -20f, 0f));
@@ -84,7 +84,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void NoDeath_NoEvent()
+        public void 되돌리지_않으면_사건도_없다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             registry.Add(Diver("a", new Vector3(5f, 40f, 0f)));

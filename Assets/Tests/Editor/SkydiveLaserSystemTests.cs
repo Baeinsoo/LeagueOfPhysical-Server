@@ -159,7 +159,7 @@ namespace LOP.Tests
             Assert.AreEqual(teleportCountAfterFirstRespawn, transform.TeleportCount);
             Assert.AreEqual(3f, stamina.Current);
         }
-    
+
 
         [Test]
         public void 맵이_늦게_떠도_필드의_부활_지점을_쓴다()
@@ -213,9 +213,9 @@ namespace LOP.Tests
             Assert.AreEqual(1700f, p.Y, 0.001f);
             Assert.AreEqual(40f, p.Z, 0.001f);
         }
-    
+
         [Test]
-        public void Respawn_EmitsEvent_WithLaser()
+        public void 레이저로_되돌리면_되돌림_사건을_레이저_원인으로_보낸다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             var diver = Diver("diver-1", new Vector3(0f, 1650f, 0f));
@@ -238,7 +238,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void NoDeath_NoEvent()
+        public void 되돌리지_않으면_사건도_없다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             registry.Add(Diver("diver-1", new Vector3(0f, 1650f, 0f)));

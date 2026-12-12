@@ -18,7 +18,7 @@ namespace LOP.Tests
                 restitution: 0.35f);
 
         [Test]
-        public void SkydiveDiver_HasFinishPlacement()
+        public void 스카이다이브_몸은_결승_등수를_갖는다()
         {
             var registry = new GameFramework.World.EntityRegistry();
             new SkydivePlayerCreator(registry, Config()).Create(new CharacterCreationData { entityId = "d1", visualId = "v" });
@@ -27,7 +27,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void Snap_SavePadId_IsPadPlusOne_ZeroWhenNoSave()
+        public void 스냅의_저장_발판은_번호_더하기_1이고_없으면_0()
         {
             var withPad = new GameFramework.World.Entity("a");
             withPad.Add(new SkydiveSave { PadId = 2 });
@@ -48,7 +48,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void Snap_PadZero_IsDistinctFromNone()
+        public void 발판_0과_없음이_구분된다()
         {
             var pad0 = new GameFramework.World.Entity("a");
             pad0.Add(new SkydiveSave { PadId = 0 });

@@ -141,12 +141,6 @@ namespace LOP
                 snap.Stamina = stamina?.Current ?? 0f;
                 //  텔레포트(레이저 피격 등) 여부를 클라가 구분하도록 카운터를 함께 싣는다.
                 snap.TeleportCount = worldEntity.Get<GameFramework.World.Transform>()?.TeleportCount ?? 0;
-                //  비상 펼침(잔고 0에서의 마지막 구제 창)의 남은 초. 남에게는 InputBuffer가 없어
-                //  TryStartGlide가 절대 안 불려 EmergencyRemaining이 로컬에서 0에 묶여 있다 —
-                //  이 값을 안 실으면 서버가 비상 펼침 중인 순간, 다음 틱 StaminaSystem.Tick이
-                //  "잔고 0인데 EmergencyRemaining도 0"으로 보고 곧바로 접어 버려 남이 그 1초
-                //  구제 구간 내내 자유낙하로 보인다(다음 스냅이 와야 되돌아옴 = 러버밴딩).
-                snap.EmergencyRemaining = stamina?.EmergencyRemaining ?? 0f;
                 FillStaminaExhausted(snap, worldEntity);
                 //  태풍의 눈 몸개그 장애물 — 서버만 맞은 경우 클라가 이것으로 알고 되감는다. 없는 게임은 0.
                 var storm = worldEntity.Get<StormState>();
@@ -203,7 +197,7 @@ namespace LOP
         }
 
         //  저장 발판 번호 + 1. 0 = 없음(proto 기본값이라 아예 안 실린다). 스카이다이브 몸에만 쓴다.
-        //  탈진(바닥난 뒤 30% 안 찼나 — 활공 못 함). 클라 예측·고리 색이 쓴다.
+        //  탈진(바닥난 뒤 20% 안 찼나 — 활공 못 함). 클라 예측·고리 색이 쓴다.
         public static void FillStaminaExhausted(EntitySnap snap, GameFramework.World.Entity entity)
         {
             snap.StaminaExhausted = entity.Get<Stamina>()?.Exhausted ?? false;

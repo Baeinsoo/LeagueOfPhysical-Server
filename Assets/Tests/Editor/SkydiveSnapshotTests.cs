@@ -75,5 +75,23 @@ namespace LOP.Tests
             Assert.IsTrue(snapA.StaminaExhausted);
             Assert.IsFalse(snapB.StaminaExhausted);
         }
+
+        [Test]
+        public void 스냅에_이동_상태를_싣는다()
+        {
+            //  남의 몸은 받는 클라가 입력으로 굴린다. 낙하→자세 전이는 슬라이더를 잡은 틱에만 일어나
+            //  그 틱을 놓치면 영영 낙하로 남으므로 서버 값을 실어 보정한다.
+            var diving = new GameFramework.World.Entity("a");
+            diving.Add(new MotionState { Value = SkydiveMotionState.Skydiving });
+            var notSkydive = new GameFramework.World.Entity("b");
+            var snapA = new EntitySnap();
+            var snapB = new EntitySnap { MotionState = 99 };
+
+            EntitySnapshotBroadcastSystem.FillSkydiveMotion(snapA, diving);
+            EntitySnapshotBroadcastSystem.FillSkydiveMotion(snapB, notSkydive);
+
+            Assert.AreEqual((int)SkydiveMotionState.Skydiving + 1, snapA.MotionState, "값+1 — 0은 '안 보냄'");
+            Assert.AreEqual(0, snapB.MotionState, "스카이다이브 몸이 아니면 0");
+        }
     }
 }

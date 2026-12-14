@@ -90,7 +90,7 @@ namespace LOP.Tests
             EntitySnapshotBroadcastSystem.FillSkydiveMotion(snapA, diving);
             EntitySnapshotBroadcastSystem.FillSkydiveMotion(snapB, notSkydive);
 
-            Assert.AreEqual((int)SkydiveMotionState.Skydiving, snapA.MotionState);
+            Assert.AreEqual((int)SkydiveMotionState.Skydiving + 1, snapA.MotionState, "값+1 — 0은 '안 보냄'");
             Assert.AreEqual(0, snapB.MotionState, "스카이다이브 몸이 아니면 0");
         }
     }

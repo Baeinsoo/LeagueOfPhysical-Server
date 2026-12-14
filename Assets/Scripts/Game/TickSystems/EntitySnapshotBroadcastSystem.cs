@@ -206,12 +206,13 @@ namespace LOP
 
         /// <summary>
         /// 이동 상태(걷기·낙하·자세). 남의 몸은 받는 클라가 입력으로 굴리는데, 낙하→자세 전이는 슬라이더를
-        /// 잡은 틱에만 일어나 그 틱을 놓치면 영영 낙하로 남는다 — 서버 값으로 바로잡게 싣는다. 스카이다이브 몸이 아니면 0.
+        /// 잡은 틱에만 일어나 그 틱을 놓치면 영영 낙하로 남는다 — 서버 값으로 바로잡게 싣는다. 값+1, 스카이다이브 몸이 아니면 0.
         /// </summary>
         public static void FillSkydiveMotion(EntitySnap snap, GameFramework.World.Entity entity)
         {
             var motion = entity.Get<MotionState>();
-            snap.MotionState = motion != null ? (int)motion.Value : 0;
+            //  값+1로 싣는다 — 0은 "안 보냄"이라 받는 쪽이 걷기(0)로 오해하지 않는다(save_pad_id와 같은 방식).
+            snap.MotionState = motion != null ? (int)motion.Value + 1 : 0;
         }
 
         public static void FillSkydiveSave(EntitySnap snap, GameFramework.World.Entity entity)

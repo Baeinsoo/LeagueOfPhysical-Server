@@ -99,8 +99,12 @@ namespace LOP
                 Vertical = command.Vertical,
                 Jump = command.Jump,
                 AbilityId = command.AbilityId,
-                // 발사는 이산 사건이라 스냅샷 표본으로는 놓친다 — 조준·당김은 입력 채널로
-                // 나른다(자세·대시는 EntitySnap 소관이라 여기서 옮기지 않는다).
+                // 스카이다이브 자세. 스냅샷이 자세 값은 눌러 주지만 이동 상태(낙하→자세)는 싣지 않는다 —
+                // 받는 클라는 Posing으로 그 전이를 직접 굴리므로, 빠지면 남의 몸이 영영 선 채로 낙하한다.
+                Posture = command.Posture,
+                Glide = command.Glide,
+                Posing = command.Posing,
+                // 발사는 이산 사건이라 스냅샷 표본으로는 놓친다 — 조준·당김은 입력 채널로 나른다.
                 AimYaw = command.AimYaw,
                 AimPitch = command.AimPitch,
                 Drawing = command.Drawing,

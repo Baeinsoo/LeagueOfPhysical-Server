@@ -55,8 +55,8 @@ namespace LOP
                 //  날갯짓이 조작의 전부라 늦게 온 날갯짓이 사라지면 크게 끌려 내려간다 — 10틱(0.2초) 안이면 살린다(spec 2026-12-14).
                 worldEntity.Add(new InputBuffer
                 {
-                    LateOneShotWindow = LateFlapWindowTicks,
-                    LateOneShotApply = LateFlapApply(),
+                    LateOneShotWindow = FlappyLateFlap.WindowTicks,
+                    LateOneShotApply = FlappyLateFlap.Apply(),
                 });
                 worldEntity.Add(new OneShotReadiness());
             }
@@ -64,18 +64,6 @@ namespace LOP
             entityRegistry.Add(worldEntity);
 
             Debug.Log($"[World] Registered flappy bird {worldEntity.Id}");
-        }
-
-        private const int LateFlapWindowTicks = 10;
-
-        //  측정 판에서 "살리지 않으면 몇 개가 사라지나"를 재려고 에디터에서만 끌 수 있게 둔다(기본 켬).
-        private static bool LateFlapApply()
-        {
-#if UNITY_EDITOR
-            return UnityEditor.EditorPrefs.GetBool("LOP.Debug.LateFlapApply", true);
-#else
-            return true;
-#endif
         }
     }
 }

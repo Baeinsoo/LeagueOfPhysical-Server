@@ -96,6 +96,7 @@ namespace LOP
                 {
                     snap.JumpSettledBits = inputBuffer.Flaps.SettledBits(tick);
                     snap.DashSettledBits = inputBuffer.Dashes.SettledBits(tick);
+                    snap.LateAcks = true;   // 0 비트를 "아직 모름"으로 읽어도 된다는 표시 — 없으면 클라는 다 결론 난 것으로 본다
                 }
 
                 //  결승선이 없는 게임에는 이 컴포넌트가 없다 — 그러면 0(아직)이 나간다.

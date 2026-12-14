@@ -65,6 +65,7 @@ namespace LOP.Tests
 
             Assert.AreEqual((1u << 0) | (1u << 3), snap.JumpSettledBits);
             Assert.AreEqual(1u << 1, snap.DashSettledBits);
+            Assert.IsTrue(snap.LateAcks, "비트를 실었다는 표시 — 없으면 클라가 0을 \"결론 남\"으로 본다");
         }
 
         [Test]
@@ -79,6 +80,7 @@ namespace LOP.Tests
 
             Assert.AreEqual(0u, snap.JumpSettledBits);
             Assert.AreEqual(0u, snap.DashSettledBits);
+            Assert.IsFalse(snap.LateAcks);
         }
     }
 }

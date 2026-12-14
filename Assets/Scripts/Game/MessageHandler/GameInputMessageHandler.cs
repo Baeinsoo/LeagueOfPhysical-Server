@@ -8,6 +8,7 @@ namespace LOP
     {
         private readonly GameFramework.World.EntityRegistry entityRegistry;
         private readonly InputBufferSystem inputBufferSystem;
+        private readonly LateOneShotSystem lateOneShotSystem;
         private readonly EntitySpawner entitySpawner;
         private readonly ISubscriber<ClientMessage<InputCommandToS>> inputCommandSubscriber;
         private readonly ITickUpdater tickUpdater;
@@ -15,12 +16,14 @@ namespace LOP
         public GameInputMessageHandler(
             GameFramework.World.EntityRegistry entityRegistry,
             InputBufferSystem inputBufferSystem,
+            LateOneShotSystem lateOneShotSystem,
             EntitySpawner entitySpawner,
             ISubscriber<ClientMessage<InputCommandToS>> inputCommandSubscriber,
             ITickUpdater tickUpdater)
         {
             this.entityRegistry = entityRegistry;
             this.inputBufferSystem = inputBufferSystem;
+            this.lateOneShotSystem = lateOneShotSystem;
             this.entitySpawner = entitySpawner;
             this.inputCommandSubscriber = inputCommandSubscriber;
             this.tickUpdater = tickUpdater;
@@ -44,6 +47,16 @@ namespace LOP
             // sliding-window redundancy: recent_inputs의 각 틱을 투입(이미 있는 tick/처리된 seq는 Enqueue가 dedup).
             // 유실된 틱이 다음 패킷의 redundancy로 채워진다.
             // 와이어(proto) → 도메인(InputCommand) 변환은 여기(수신 어댑터)까지 — 버퍼부터는 도메인 타입만.
+            //  날갯짓·대시는 아래 번호 거르기보다 먼저 기억한다 — 더 새 커맨드를 이미 처리했으면 옛 번호 커맨드는
+            //  Enqueue가 즉시 거부해서 그 안의 날갯짓이 사라진다(spec 2026-12-14 §3 ③). 끈 모드에선 아무것도 안 한다.
+            long serverTick = tickUpdater.tick;
+            foreach (var entry in received.Message.RecentInputs)
+            {
+                lateOneShotSystem.Note(buffer, entry.Tick, entry.InputCommand.Jump, entry.InputCommand.Dash, serverTick);
+            }
+            lateOneShotSystem.NoteHistory(buffer, received.Message.Tick,
+                received.Message.JumpHistory, received.Message.DashHistory, serverTick);
+
             foreach (var entry in received.Message.RecentInputs)
             {
                 if (inputBufferSystem.Enqueue(buffer, entry.Tick, ToInputCommand(entry.InputCommand)))

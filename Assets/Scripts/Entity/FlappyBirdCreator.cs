@@ -52,7 +52,13 @@ namespace LOP
             if (string.IsNullOrEmpty(creationData.userId) == false)
             {
                 worldEntity.Add(new GameFramework.World.Ownership(creationData.userId));
-                worldEntity.Add(new InputBuffer());
+                //  날갯짓이 조작의 전부라 늦게 온 날갯짓이 사라지면 크게 끌려 내려간다 — 10틱(0.2초) 안이면 살린다(spec 2026-12-14).
+                worldEntity.Add(new InputBuffer
+                {
+                    LateOneShotWindow = FlappyLateFlap.WindowTicks,
+                    LateOneShotApply = FlappyLateFlap.Apply(),
+                });
+                worldEntity.Add(new OneShotReadiness());
             }
             worldEntity.Add(new GameFramework.World.Simulated());   // 서버는 모든 몸을 시뮬한다
             entityRegistry.Add(worldEntity);

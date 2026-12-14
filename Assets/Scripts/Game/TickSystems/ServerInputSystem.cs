@@ -13,11 +13,14 @@ namespace LOP
 
         private readonly GameFramework.World.EntityRegistry entityRegistry;
         private readonly InputBufferSystem inputBufferSystem;
+        private readonly LateOneShotSystem lateOneShotSystem;
 
-        public ServerInputSystem(GameFramework.World.EntityRegistry entityRegistry, InputBufferSystem inputBufferSystem)
+        public ServerInputSystem(GameFramework.World.EntityRegistry entityRegistry, InputBufferSystem inputBufferSystem,
+            LateOneShotSystem lateOneShotSystem)
         {
             this.entityRegistry = entityRegistry;
             this.inputBufferSystem = inputBufferSystem;
+            this.lateOneShotSystem = lateOneShotSystem;
         }
 
         public void Tick(long tick, float deltaTime)
@@ -51,13 +54,21 @@ namespace LOP
                     // 커맨드가 없다 = 유실/지각. 클라가 무입력 틱에도 0 커맨드를 보내므로 이 자리는
                     // "안 눌렀다"를 뜻하지 않는다 — 마지막으로 받은 이동을 이어 쓴다.
                     inputBufferSystem.PredictMissing(buffer, MaxPredictedTicks);
-                    continue;
+                }
+                else
+                {
+                    long gap = input.SequenceNumber - previousSequence - 1;
+                    if (gap > 0)
+                    {
+                        buffer.TimingTracker.RecordSeqGap((int)gap);
+                    }
                 }
 
-                long gap = input.SequenceNumber - previousSequence - 1;
-                if (gap > 0)
+                //  이번 틱 커맨드가 정해진 뒤, 늦게 온 날갯짓·대시를 살릴지 정한다(모드가 켰을 때만). 지각 집계는
+                //  위 PruneBefore가 이미 셌다 — 살려도 클라의 앞서 달리기 여유는 계속 늘어난다.
+                if (buffer.LateOneShotWindow > 0)
                 {
-                    buffer.TimingTracker.RecordSeqGap((int)gap);
+                    lateOneShotSystem.Resolve(buffer, targetTick, worldEntity.Get<OneShotReadiness>());
                 }
             }
         }

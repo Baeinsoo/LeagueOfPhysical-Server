@@ -20,6 +20,7 @@ namespace LOP
             builder.Register<MovementSystem>(Lifetime.Singleton);
             builder.Register<MotionContributionSystem>(Lifetime.Singleton);
             builder.Register<InputBufferSystem>(Lifetime.Singleton);
+            builder.Register<LateOneShotSystem>(Lifetime.Singleton);
             builder.Register<StatusEffectSystem>(Lifetime.Singleton);
             builder.Register<GameFramework.World.ManaSystem>(Lifetime.Singleton);
             builder.Register<AbilitySystem>(Lifetime.Singleton);

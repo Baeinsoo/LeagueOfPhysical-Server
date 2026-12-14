@@ -89,6 +89,16 @@ namespace LOP
                 //  모두에게 같은 청크를 보내므로 남의 수도 실리지만(1~2바이트) 클라는 내 새 것만 읽는다.
                 snap.FlapCombo = worldEntity.Get<FlappyFlapCombo>()?.Count ?? 0;
 
+                //  늦은 날갯짓 2단계(spec 2026-12-14 §9): 날갯짓·대시마다 결론 냈는지. 클라는 이 비트가 없는 제 날갯짓을
+                //  "서버가 아직 모른다"로 보고 되감을 때 다시 넣는다. 켠 몸(내 새)만 — 나머지는 0이라 안 실린다.
+                var inputBuffer = worldEntity.Get<InputBuffer>();
+                if (inputBuffer != null && inputBuffer.LateOneShotWindow > 0)
+                {
+                    snap.JumpSettledBits = inputBuffer.Flaps.SettledBits(tick);
+                    snap.DashSettledBits = inputBuffer.Dashes.SettledBits(tick);
+                    snap.LateAcks = true;   // 0 비트를 "아직 모름"으로 읽어도 된다는 표시 — 없으면 클라는 다 결론 난 것으로 본다
+                }
+
                 //  결승선이 없는 게임에는 이 컴포넌트가 없다 — 그러면 0(아직)이 나간다.
                 //  아래 Skydive 전용 필드와 같은 방식이다.
                 snap.FinishPlacement = worldEntity.Get<FinishPlacement>()?.Value ?? 0;

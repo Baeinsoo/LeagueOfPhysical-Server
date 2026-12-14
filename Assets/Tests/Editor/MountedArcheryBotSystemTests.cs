@@ -80,7 +80,7 @@ namespace LOP.Tests
                 {
                     GameplayStartTick = 0,
                 };
-                ServerInput = new ServerInputSystem(Registry, Inputs);
+                ServerInput = new ServerInputSystem(Registry, Inputs, new LateOneShotSystem());
                 Bots = new MountedArcheryBotSystem(Registry, World, State, config, Inputs,
                     new FixedSeed { Value = seed }, (a, b) => true, Dt);
                 History = new MotionHistorySystem(World);

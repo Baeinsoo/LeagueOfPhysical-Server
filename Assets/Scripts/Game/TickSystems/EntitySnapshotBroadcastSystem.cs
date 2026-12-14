@@ -130,6 +130,7 @@ namespace LOP
                 }
 
                 FillSkydiveSave(snap, worldEntity);
+                FillSkydiveMotion(snap, worldEntity);
 
                 //  Skydive 전용 필드. 이 컴포넌트가 없는 게임(Flappy·FlapWang·판치기)에서는
                 //  posture/stamina가 null이라 기본값(0/false)이 나가고, 그 게임들은 이 필드를
@@ -201,6 +202,16 @@ namespace LOP
         public static void FillStaminaExhausted(EntitySnap snap, GameFramework.World.Entity entity)
         {
             snap.StaminaExhausted = entity.Get<Stamina>()?.Exhausted ?? false;
+        }
+
+        /// <summary>
+        /// 이동 상태(걷기·낙하·자세). 남의 몸은 받는 클라가 입력으로 굴리는데, 낙하→자세 전이는 슬라이더를
+        /// 잡은 틱에만 일어나 그 틱을 놓치면 영영 낙하로 남는다 — 서버 값으로 바로잡게 싣는다. 스카이다이브 몸이 아니면 0.
+        /// </summary>
+        public static void FillSkydiveMotion(EntitySnap snap, GameFramework.World.Entity entity)
+        {
+            var motion = entity.Get<MotionState>();
+            snap.MotionState = motion != null ? (int)motion.Value : 0;
         }
 
         public static void FillSkydiveSave(EntitySnap snap, GameFramework.World.Entity entity)

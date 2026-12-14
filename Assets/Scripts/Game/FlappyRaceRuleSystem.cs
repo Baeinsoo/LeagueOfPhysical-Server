@@ -264,7 +264,24 @@ namespace LOP
                 if (finishSystem.HasFinished(pair.Key)) finishedUsers.Add(pair.Value);
             }
             RaceStatKeys.AttachFinished(outcome, entityIdToUserId.Values, finishedUsers);
+            LogLateFlaps();
             return outcome;
+        }
+
+        //  늦게 온 날갯짓을 판마다 남긴다(spec 2026-12-14 §4.6) — 실기기에서도 "사라질 뻔한 날갯짓"이 얼마나 되는지 본다.
+        //  판 끝에 몸이 남은 새만 센다(추격자에 잡혀 빠진 새는 장부도 함께 사라졌다).
+        private void LogLateFlaps()
+        {
+            foreach (var pair in entityIdToUserId)
+            {
+                var buffer = entityRegistry.Get(pair.Key)?.Get<InputBuffer>();
+                if (buffer == null || buffer.LateOneShotWindow <= 0)
+                {
+                    continue;
+                }
+                Debug.Log($"[LateFlap] entity={pair.Key} apply={buffer.LateOneShotApply} " +
+                          $"flap[{buffer.Flaps.Summary()}] dash[{buffer.Dashes.Summary()}]");
+            }
         }
     }
 }

@@ -63,6 +63,8 @@ namespace LOP.Tests
             system.Tick(1, DeltaTime);   // 첫 틱 — 위치만 캐시
             diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();   // 빔을 뚫고 낙하
             system.Tick(2, DeltaTime);   // 이번 틱에 지나온 경로가 빔을 가로지른다
+            Assert.AreEqual(1550f, diver.Get<GameFramework.World.Transform>().Position.Y, 0.001f, "죽는 틱에 바로 부활했다");
+            DownedTestSupport.RespawnAtEnd(registry, diver);
 
             var transform = diver.Get<GameFramework.World.Transform>();
             var expected = SkydiveTestCourse.RespawnPoints[1800f] + new Vector3(2f, 0f, 0f);   // 첫 부활은 spread 각도 0
@@ -96,6 +98,8 @@ namespace LOP.Tests
             system.Tick(1, DeltaTime);
             diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
             system.Tick(2, DeltaTime);
+            Assert.AreEqual(0, diver.Get<GameFramework.World.Transform>().TeleportCount, "쓰러지는 틱엔 순간이동이 없다");
+            DownedTestSupport.RespawnAtEnd(registry, diver);
 
             //  클라가 이 카운트 변화를 보고 보간 대신 스냅 처리한다 — 부활은 이어지는 이동이 아니다.
             Assert.AreEqual(1, diver.Get<GameFramework.World.Transform>().TeleportCount);
@@ -139,7 +143,11 @@ namespace LOP.Tests
 
             system.Tick(1, DeltaTime);
             diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
-            system.Tick(2, DeltaTime);   // 첫 번째 부활(→ 32,1800,-10) — 여기서 무적 창이 열린다
+            system.Tick(2, DeltaTime);   // 쓰러짐
+            long endTick = diver.Get<SkydiveDowned>().EndTick;
+            system.Tick(3, DeltaTime);   // 쓰러진 동안에도 도는 틱 — 부활 뒤 무적을 여기서 미리 잡는다
+            DownedTestSupport.RespawnAtEnd(registry, diver);   // 부활(→ 30,1800,-10) — 무적 창은 쓰러진 동안 이미 잡혀 있다
+            system.Tick(endTick, DeltaTime);   // 부활 직후 틱: 기준점만 잡는다
 
             var transform = diver.Get<GameFramework.World.Transform>();
             int teleportCountAfterFirstRespawn = transform.TeleportCount;
@@ -150,7 +158,7 @@ namespace LOP.Tests
             //  무적이 없다면 LaserNearRespawnPoint에 곧바로 다시 걸린다.
             var fallThroughAgain = new Vector3(32f, 1550f, -10f);
             transform.Position = fallThroughAgain.ToNumerics();
-            system.Tick(3, DeltaTime);   // now=0.06 << 무적 만료(2.04)
+            system.Tick(endTick + 1, DeltaTime);   // 무적 만료(끝 틱 시각 + 2초) 전
 
             Assert.AreEqual(fallThroughAgain.x, transform.Position.X, 0.001f);
             Assert.AreEqual(fallThroughAgain.y, transform.Position.Y, 0.001f);
@@ -178,6 +186,7 @@ namespace LOP.Tests
             system.Tick(1, DeltaTime);
             diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
             system.Tick(2, DeltaTime);
+            DownedTestSupport.RespawnAtEnd(registry, diver, null, checkpoints);
 
             var p = diver.Get<GameFramework.World.Transform>().Position;
             var expected = new Vector3(-25f, 2000f, -10f) + new Vector3(2f, 0f, 0f);   // 첫 부활은 spread 각도 0
@@ -206,6 +215,7 @@ namespace LOP.Tests
             system.Tick(1, DeltaTime);
             diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
             system.Tick(2, DeltaTime);
+            DownedTestSupport.RespawnAtEnd(registry, diver, null, checkpoints, pads);
 
             var p = diver.Get<GameFramework.World.Transform>().Position;
             Assert.AreEqual(40f + 2f, p.X, 0.001f);   // 발판 가운데 + 첫 흩뿌림(각도 0)
@@ -228,6 +238,8 @@ namespace LOP.Tests
             system.Tick(1, DeltaTime);
             diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
             system.Tick(2, DeltaTime);
+            Assert.AreEqual(0, sink.Events.Count, "쓰러지는 틱엔 되돌림 사건이 나가면 안 된다");
+            DownedTestSupport.RespawnAtEnd(registry, diver, sink);
 
             Assert.AreEqual(1, sink.Events.Count);
             var e = (SkydiveRespawnEvent)sink.Events[0];
@@ -273,8 +285,8 @@ namespace LOP.Tests
             system.Tick(2, DeltaTime);
 
             Assert.AreEqual(1550f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
-            Assert.AreEqual(1, sink.Events.Count, "대조: 안 끝난 몸만 되돌려야 한다");
-            Assert.AreEqual("run", ((SkydiveRespawnEvent)sink.Events[0]).entityId);
+            Assert.IsFalse(SkydiveDown.IsDowned(finished), "결승한 몸을 쓰러뜨렸다");
+            Assert.IsTrue(SkydiveDown.IsDowned(running), "대조: 안 끝난 몸만 쓰러뜨려야 한다");
         }
     }
 }

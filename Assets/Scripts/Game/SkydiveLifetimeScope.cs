@@ -100,6 +100,13 @@ namespace LOP
                 c.Resolve<GameFramework.World.IEventSink>(),
                 c.Resolve<SavePadField>()), Lifetime.Singleton);
 
+            builder.Register(c => new SkydiveDownedSystem(
+                c.Resolve<GameFramework.World.EntityRegistry>(),
+                c.Resolve<SkydiveConfig>(),
+                c.Resolve<CheckpointField>(),
+                c.Resolve<GameFramework.World.IEventSink>(),
+                c.Resolve<SavePadField>()), Lifetime.Singleton);
+
             builder.Register<FinishTrackingSystem>(Lifetime.Singleton);
             // 도착 감시를 러너의 End 페이즈에 문다. 시스템이 스스로 IRunner를 잡으면
             // 러너→룰→도착→러너로 고리가 생겨 컨테이너가 아예 안 만들어진다.
@@ -110,14 +117,14 @@ namespace LOP
             // 않는다(FinishSystem.cs 참고). 그래서 레이저·문·착지가 End 안에서 FinishTrackingSystem보다
             // 앞이든 뒤든 결승 통과 여부는 달라지지 않는다.
             //
-            // 진짜 지켜야 하는 불변식은 "부활은 다음 틱의 world.Tick보다 먼저 끝나 있어야 한다"이다.
-            // LandingImpact는 착지한 바로 그 틱에만 값이 있고, 다음 틱에 접지를 다시 확정하는 단계가
-            // 0으로 비운다(SkydiveWorld.SettleGroundAndImpact) — 부활이 프레임을 하나라도 건너뛰어 미뤄지면, 다음
-            // world.Tick의 Detection이 이미 비어 버린 충격값과 죽은 자리(아직 안 되돌려진 위치)를
-            // 보고 치명 착지를 완주로 잘못 인정한다. Update.End 안 어디에 물려 있든 이 조건은
-            // 지켜진다 — 프레임을 건너 미루는 실수만 이 조건을 깬다.
+            // 죽음(착지·문·레이저)은 이제 즉시 부활이 아니라 쓰러짐이다. 부활은 SkydiveDownedSystem이
+            // End의 맨 앞에서 끝 틱에 한다. End 안에서 죽은 몸은 쓰러진 채 남고, 다음 world.Tick이 쓰러진 몸을
+            // 통째로 건너뛰므로 이미 비워진 LandingImpact나 죽은 자리를 보고 완주로 잘못 인정할 일이 없다.
             builder.RegisterBuildCallback(container =>
             {
+                //  부활이 맨 앞 — 같은 틱에 끝 틱이 된 몸이 먼저 일어나야 아래 판정이 쓰러진 상태를 정확히 본다.
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
+                    container.Resolve<SkydiveDownedSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
                     container.Resolve<SkydiveLaserSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(

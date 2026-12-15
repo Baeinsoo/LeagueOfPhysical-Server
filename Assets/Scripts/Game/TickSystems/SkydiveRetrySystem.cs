@@ -35,6 +35,10 @@ namespace LOP
                 {
                     continue;
                 }
+                if (SkydiveDown.IsDowned(entity))
+                {
+                    continue;
+                }
                 if (SkydiveRetry.ShouldRetry(entity, field, out UnityEngine.Vector3 point))
                 {
                     SkydiveRespawn.ApplyAt(entity, point, config.StaminaMax, ref spreadOrder);

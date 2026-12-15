@@ -70,6 +70,8 @@ namespace LOP.Tests
                 var system = BuildSystem(registry, doorField);
 
                 system.Tick(12, DeltaTime);   // 완전히 닫힌 틱
+                Assert.AreEqual(99.8f, diver.Get<GameFramework.World.Transform>().Position.Y, 0.001f, "죽는 틱에 바로 부활했다");
+                DownedTestSupport.RespawnAtEnd(registry, diver);
 
                 var transform = diver.Get<GameFramework.World.Transform>();
                 var expected = SkydiveTestCourse.RespawnPoints[200f] + new Vector3(2f, 0f, 0f);   // 첫 부활은 spread 각도 0
@@ -165,6 +167,8 @@ namespace LOP.Tests
                 Assert.AreEqual(0, diver.Get<GameFramework.World.Transform>().TeleportCount);
 
                 system.Tick(12, DeltaTime);
+                Assert.AreEqual(0, diver.Get<GameFramework.World.Transform>().TeleportCount, "쓰러지는 틱엔 순간이동이 없다");
+                DownedTestSupport.RespawnAtEnd(registry, diver);
 
                 //  클라가 이 카운트 변화를 보고 보간 대신 스냅 처리한다 — 부활은 이어지는 이동이 아니다.
                 Assert.AreEqual(1, diver.Get<GameFramework.World.Transform>().TeleportCount);
@@ -189,6 +193,8 @@ namespace LOP.Tests
             {
                 doorField.Add(door);
                 new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(12, DeltaTime);
+                Assert.AreEqual(0, sink.Events.Count, "쓰러지는 틱엔 되돌림 사건이 나가면 안 된다");
+                DownedTestSupport.RespawnAtEnd(registry, diver, sink);
 
                 Assert.AreEqual(1, sink.Events.Count);
                 var e = (SkydiveRespawnEvent)sink.Events[0];
@@ -241,8 +247,8 @@ namespace LOP.Tests
                 new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(12, DeltaTime);
 
                 Assert.AreEqual(99.8f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
-                Assert.AreEqual(1, sink.Events.Count, "대조: 안 끝난 몸만 되돌려야 한다");
-                Assert.AreEqual("run", ((SkydiveRespawnEvent)sink.Events[0]).entityId);
+                Assert.IsFalse(SkydiveDown.IsDowned(finished), "결승한 몸을 쓰러뜨렸다");
+                Assert.IsTrue(SkydiveDown.IsDowned(running), "대조: 안 끝난 몸만 쓰러뜨려야 한다");
             }
             finally
             {

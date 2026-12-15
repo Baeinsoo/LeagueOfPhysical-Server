@@ -45,6 +45,7 @@ namespace LOP.Tests
             registry.Add(diver);
 
             System(registry).Tick(0, 0.02f);
+            DownedTestSupport.RespawnAtEnd(registry, diver);
 
             //  SkydiveDoorSystemTests.닫힌_문_안에_있으면_마지막_선반으로_되돌아간다와 같은 방식으로
             //  기대 좌표를 구한다 — 부활 순번이 비어 있던 참이라 spread 각도는 0(=+X로 2m).
@@ -85,6 +86,9 @@ namespace LOP.Tests
 
             var system = System(registry);
             system.Tick(0, 0.02f);
+            Assert.That(GameFramework.World.EntityMotionExtensions.GetVelocity(diver).magnitude,
+                        Is.EqualTo(0f).Within(1e-3f), "쓰러뜨리면서 속도를 안 지웠다");
+            DownedTestSupport.RespawnAtEnd(registry, diver);
             Vector3 afterRespawn = GameFramework.World.EntityMotionExtensions.GetPosition(diver);
 
             //  다음 틱: 이동이 아직 안 돌아 충격 값은 그대로다. 죽음 반복을 막는 주된 장치는 사실
@@ -139,6 +143,8 @@ namespace LOP.Tests
             var sink = new RecordingEventSink();
 
             new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
+            Assert.AreEqual(0, sink.Events.Count, "쓰러지는 틱엔 되돌림 사건이 나가면 안 된다");
+            DownedTestSupport.RespawnAtEnd(registry, diver, sink);
 
             Assert.AreEqual(1, sink.Events.Count);
             var e = (SkydiveRespawnEvent)sink.Events[0];
@@ -178,8 +184,8 @@ namespace LOP.Tests
             new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
 
             Assert.AreEqual(10f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
-            Assert.AreEqual(1, sink.Events.Count, "대조: 안 끝난 몸만 되돌려야 한다");
-            Assert.AreEqual("run", ((SkydiveRespawnEvent)sink.Events[0]).entityId);
+            Assert.IsFalse(SkydiveDown.IsDowned(finished), "결승한 몸을 쓰러뜨렸다");
+            Assert.IsTrue(SkydiveDown.IsDowned(running), "대조: 안 끝난 몸만 쓰러뜨려야 한다");
         }
     }
 }

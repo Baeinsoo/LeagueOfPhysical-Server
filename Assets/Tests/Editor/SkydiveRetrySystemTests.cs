@@ -50,6 +50,24 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 쓰러진_몸은_재도전_구역에_있어도_순간이동하지_않는다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = Diver("a", new Vector3(5f, -20f, 0f));
+            registry.Add(diver);
+            SkydiveDown.Begin(diver, SkydiveRespawnCause.Landing, 0, 0.02f, Config());
+            var field = new RetryField();
+            field.Add(new RetryZone(-15f, new Vector3(0f, 270f, 0f)));
+            var sink = new RecordingEventSink();
+
+            new SkydiveRetrySystem(registry, field, Config(), sink).Tick(1, 0.02f);
+
+            Assert.AreEqual(-20f, GameFramework.World.EntityMotionExtensions.GetPosition(diver).y, 1e-3f);
+            Assert.AreEqual(SkydiveRespawnCause.Landing, diver.Get<SkydiveDowned>().Cause);
+            Assert.AreEqual(0, sink.Events.Count);
+        }
+
+        [Test]
         public void 구름_위에서는_그대로다()
         {
             var registry = new GameFramework.World.EntityRegistry();

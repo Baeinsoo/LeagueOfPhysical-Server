@@ -7,7 +7,7 @@ namespace LOP.Tests
     /// <summary>쓰러진 몸을 끝 틱까지 돌려 부활시키는 시험 도우미(실서버의 End 맨 앞 시스템과 같은 조립).</summary>
     public static class DownedTestSupport
     {
-        public static SkydiveConfig Config()
+        public static SkydiveConfig Config(float downedSeconds = 1f)
             => new SkydiveConfig(
                 spreadFallSpeed: 60f, diveFallSpeed: 90f, glideFallSpeed: 6f,
                 spreadMoveSpeed: 12f, diveMoveSpeed: 9f, glideMoveSpeed: 14f,
@@ -18,21 +18,21 @@ namespace LOP.Tests
                 groundMoveSpeed: 4f, groundAccel: 100f, jumpPower: 11f, poseClearance: 5f, fallBrake: 150f,
                 glideWindLag: 0.2f, spreadWindLag: 2.06f, diveWindLag: 3.1f,
                 landingLethalSpeed: 15f,
-                restitution: 0.35f, downedSeconds: 1f);
+                restitution: 0.35f, downedSeconds: downedSeconds);
 
         public static SkydiveDownedSystem System(GameFramework.World.EntityRegistry registry,
                                                  RecordingEventSink sink = null,
                                                  CheckpointField checkpoints = null,
-                                                 SavePadField pads = null)
-            => new SkydiveDownedSystem(registry, Config(), checkpoints ?? SkydiveTestCourse.Checkpoints(),
+                                                 SavePadField pads = null, float downedSeconds = 1f)
+            => new SkydiveDownedSystem(registry, Config(downedSeconds), checkpoints ?? SkydiveTestCourse.Checkpoints(),
                                        sink ?? new RecordingEventSink(), pads);
 
         public static void RespawnAtEnd(GameFramework.World.EntityRegistry registry, GameFramework.World.Entity diver,
                                         RecordingEventSink sink = null, CheckpointField checkpoints = null,
-                                        SavePadField pads = null)
+                                        SavePadField pads = null, float downedSeconds = 1f)
         {
             long endTick = diver.Get<SkydiveDowned>().EndTick;
-            System(registry, sink, checkpoints, pads).Tick(endTick, 0.02f);
+            System(registry, sink, checkpoints, pads, downedSeconds).Tick(endTick, 0.02f);
         }
     }
 
@@ -267,6 +267,69 @@ namespace LOP.Tests
             diver.Get<GameFramework.World.Transform>().Position = new Vector3(32f, 1550f, -10f).ToNumerics();
             system.Tick(after, DeltaTime);
             Assert.IsTrue(SkydiveDown.IsDowned(diver), "무적이 끝났는데도 안 죽는다 — 시험이 아무것도 안 잰다");
+        }
+
+        [Test]
+        public void 쓰러짐이_한_틱이어도_레이저_사망_뒤_무적이_지켜진다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = LaserDiver();
+            registry.Add(diver);
+            var lasers = new LaserField();
+            lasers.Add(Beam(-5f));
+            lasers.Add(Beam(27f, -10f));   // 부활 자리 바로 아래
+            var cfg = DownedTestSupport.Config(0.001f);
+            var system = new SkydiveLaserSystem(registry, lasers, cfg, SkydiveTestCourse.Checkpoints(), new RecordingEventSink());
+
+            system.Tick(1, DeltaTime);
+            diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
+            system.Tick(2, DeltaTime);
+            long endTick = diver.Get<SkydiveDowned>().EndTick;
+            Assert.LessOrEqual(endTick, 3, "시험 전제: 쓰러지는 동안 레이저 틱이 안 돈다");
+
+            DownedTestSupport.RespawnAtEnd(registry, diver, null, null, null, 0.001f);
+            system.Tick(endTick, DeltaTime);   // 죽은 자리 -> 부활 자리를 쓸면 안 된다
+            Assert.IsFalse(SkydiveDown.IsDowned(diver), "죽은 자리에서 부활 자리로 쓸어 다시 죽었다");
+
+            diver.Get<GameFramework.World.Transform>().Position = new Vector3(32f, 1550f, -10f).ToNumerics();
+            system.Tick(endTick + 1, DeltaTime);
+            Assert.IsFalse(SkydiveDown.IsDowned(diver), "무적이 안 잡혔다");
+        }
+
+        [Test]
+        public void 쓰러짐이_한_틱이어도_착지_부활_뒤_죽은_자리에서_쓸지_않는다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = LaserDiver();
+            diver.Get<LandingImpact>().DownwardSpeed = 60f;
+            registry.Add(diver);
+            var lasers = new LaserField();
+            //  죽은 자리(0,1650,0) -> 부활 자리(32,1800,-10) 선분이 y=1700에서 (10.7,-3.3)을 지난다. 두 자리엔 안 닿는다.
+            lasers.Add(new Laser(new System.Numerics.Vector3(8f, 1700f, -3.3f), length: 10f, radius: 0.1f,
+                startAngle: 0f, angularSpeed: 0f, sweepHalfRange: 0f, period: 0, onTicks: 0, phase: 0));
+            var cfg = DownedTestSupport.Config(0.001f);
+            var laser = new SkydiveLaserSystem(registry, lasers, cfg, SkydiveTestCourse.Checkpoints(), new RecordingEventSink());
+
+            laser.Tick(1, DeltaTime);   // 죽는 자리를 기준점으로 캐시
+            new SkydiveLandingSystem(registry, cfg, SkydiveTestCourse.Checkpoints(), new RecordingEventSink()).Tick(1, DeltaTime);
+            DownedTestSupport.RespawnAtEnd(registry, diver, null, null, null, 0.001f);
+            laser.Tick(diver.Get<SkydiveDowned>()?.EndTick ?? 2, DeltaTime);
+
+            Assert.IsFalse(SkydiveDown.IsDowned(diver), "부활 첫 틱에 죽은 자리에서 쓸어 죽었다");
+        }
+
+        [Test]
+        public void 부활이_던져도_쓰러짐_표식은_이미_떼어져_있다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = new GameFramework.World.Entity("a");   // Transform이 없어 부활이 던진다
+            diver.Add(new EntityKind(EntityType.Character));
+            diver.Add(new SkydiveDowned { StartTick = 0, EndTick = 1, Cause = SkydiveRespawnCause.Landing, DeathY = 10f });
+            registry.Add(diver);
+
+            try { DownedTestSupport.System(registry).Tick(1, DeltaTime); } catch (System.Exception) { }
+
+            Assert.IsFalse(SkydiveDown.IsDowned(diver), "던진 뒤에도 표식이 남아 매 틱 다시 던진다");
         }
     }
 }

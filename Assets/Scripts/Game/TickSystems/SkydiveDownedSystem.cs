@@ -53,17 +53,20 @@ namespace LOP
         private void Respawn(GameFramework.World.Entity diver, SkydiveDowned downed)
         {
             //  맵이 이 시스템보다 늦게 뜬다 — 생성 때 복사하지 말고 지금 읽는다.
+            //  표식을 먼저 뗀다 — 부활이 던져도 매 틱 같은 몸에서 다시 던지며 판이 멈추지 않게.
+            SkydiveRespawnCause cause = downed.Cause;
+            float deathY = downed.DeathY;
+            diver.Remove<SkydiveDowned>();
             int padId = diver.Get<SkydiveSave>()?.PadId ?? SkydiveSave.None;
             var shelfYs = checkpoints.ShelfYs;
             float spawnY = checkpoints.SpawnY;
             var respawnPoints = checkpoints.RespawnPoints;
-            float shelfY = SkydiveCheckpoints.LastPassedShelfY(downed.DeathY, shelfYs, spawnY);
-            var key = (downed.Cause, shelfY);
+            float shelfY = SkydiveCheckpoints.LastPassedShelfY(deathY, shelfYs, spawnY);
+            var key = (cause, shelfY);
             respawnCounts.TryGetValue(key, out int order);
-            SkydiveRespawn.To(diver, downed.DeathY, config, shelfYs, spawnY, respawnPoints, ref order, savePads);
+            SkydiveRespawn.To(diver, deathY, config, shelfYs, spawnY, respawnPoints, ref order, savePads);
             respawnCounts[key] = order;
-            eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(diver.Id, downed.Cause, padId) });
-            diver.Remove<SkydiveDowned>();
+            eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(diver.Id, cause, padId) });
         }
     }
 }

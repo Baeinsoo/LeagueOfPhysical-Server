@@ -32,7 +32,8 @@ namespace LOP
                 r.GroundMoveSpeed, r.GroundAccel, r.JumpPower, r.PoseClearance, r.FallBrake,
                 r.GlideWindLag, r.SpreadWindLag, r.DiveWindLag,
                 r.LandingLethalSpeed,
-                r.Restitution);
+                r.Restitution,
+                r.DownedSeconds);
         }
     }
 }

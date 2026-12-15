@@ -26,6 +26,7 @@ namespace LOP
 
         //  틱 N의 끝 위치 == 틱 N+1의 시작 위치. 이 캐시가 이번 틱에 지나온 경로를 만든다.
         private readonly Dictionary<string, Vector3> previousPositions = new Dictionary<string, Vector3>();
+        private readonly Dictionary<string, int> previousTeleportCounts = new Dictionary<string, int>();
         private readonly Dictionary<string, float> invulnerableUntil = new Dictionary<string, float>();
         private readonly List<GameFramework.World.Entity> divers = new List<GameFramework.World.Entity>();
         private int cappedIterations;   // CA가 상한까지 돌아 관대하게 통과시킨 횟수
@@ -67,7 +68,11 @@ namespace LOP
                 }
                 Vector3 to = GameFramework.World.EntityMotionExtensions.GetPosition(diver);
 
-                if (previousPositions.TryGetValue(diver.Id, out Vector3 from) == false)
+                //  순간이동(부활)한 몸은 지난 위치에서 지금까지를 쓸지 않는다 — 쓰러짐이 한 틱이라 쓰러진 동안 이 시스템이 안 돌아도 안전하다.
+                int teleports = diver.Get<GameFramework.World.Transform>()?.TeleportCount ?? 0;
+                bool teleported = previousTeleportCounts.TryGetValue(diver.Id, out int lastTeleports) && lastTeleports != teleports;
+                previousTeleportCounts[diver.Id] = teleports;
+                if (teleported || previousPositions.TryGetValue(diver.Id, out Vector3 from) == false)
                 {
                     previousPositions[diver.Id] = to;
                     continue;   // 첫 틱은 지나온 경로가 없다
@@ -90,6 +95,10 @@ namespace LOP
                 if (AnyLaserHits(tick, from, to))
                 {
                     SkydiveDown.Begin(diver, SkydiveRespawnCause.Laser, tick, deltaTime, config);
+                    //  쓰러짐이 한 틱이면 쓰러진 채로 이 시스템이 안 돌 수 있다 — 무적과 기준점을 지금 잡는다.
+                    SkydiveDowned begun = diver.Get<SkydiveDowned>();
+                    previousPositions.Remove(diver.Id);
+                    invulnerableUntil[diver.Id] = begun.EndTick * deltaTime + InvulnerableSeconds;
                 }
             }
         }

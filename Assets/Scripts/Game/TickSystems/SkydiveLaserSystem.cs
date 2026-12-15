@@ -4,7 +4,7 @@ using UnityEngine;
 namespace LOP
 {
     /// <summary>
-    /// 레이저에 닿았는지 매 틱 판정하고, 닿았으면 마지막으로 지난 선반으로 되돌린다.
+    /// 레이저에 닿았는지 매 틱 판정하고, 닿았으면 쓰러뜨린다(부활은 SkydiveDownedSystem).
     ///
     /// <para><b>서버에서만 돈다.</b> 클라는 죽음을 예측하지 않는다 — 잘못 예측한 죽음은 되돌릴 때
     /// 훨씬 잔인하고, 스치는 판정에서 갈리면 그 대가가 선반 하나만큼의 위치 불일치다.
@@ -26,8 +26,8 @@ namespace LOP
 
         //  틱 N의 끝 위치 == 틱 N+1의 시작 위치. 이 캐시가 이번 틱에 지나온 경로를 만든다.
         private readonly Dictionary<string, Vector3> previousPositions = new Dictionary<string, Vector3>();
+        private readonly Dictionary<string, int> previousTeleportCounts = new Dictionary<string, int>();
         private readonly Dictionary<string, float> invulnerableUntil = new Dictionary<string, float>();
-        private readonly Dictionary<float, int> respawnCounts = new Dictionary<float, int>();
         private readonly List<GameFramework.World.Entity> divers = new List<GameFramework.World.Entity>();
         private int cappedIterations;   // CA가 상한까지 돌아 관대하게 통과시킨 횟수
 
@@ -55,9 +55,24 @@ namespace LOP
             for (int i = 0; i < divers.Count; i++)
             {
                 GameFramework.World.Entity diver = divers[i];
+                SkydiveDowned downed = diver.Get<SkydiveDowned>();
+                if (downed != null)
+                {
+                    //  기준점을 비워 부활 뒤 첫 틱은 위치만 잡게 한다(죽은 자리→부활 자리를 빔이 쓸지 않게).
+                    previousPositions.Remove(diver.Id);
+                    if (downed.Cause == SkydiveRespawnCause.Laser)
+                    {
+                        invulnerableUntil[diver.Id] = downed.EndTick * deltaTime + InvulnerableSeconds;
+                    }
+                    continue;
+                }
                 Vector3 to = GameFramework.World.EntityMotionExtensions.GetPosition(diver);
 
-                if (previousPositions.TryGetValue(diver.Id, out Vector3 from) == false)
+                //  순간이동(부활)한 몸은 지난 위치에서 지금까지를 쓸지 않는다 — 쓰러짐이 한 틱이라 쓰러진 동안 이 시스템이 안 돌아도 안전하다.
+                int teleports = diver.Get<GameFramework.World.Transform>()?.TeleportCount ?? 0;
+                bool teleported = previousTeleportCounts.TryGetValue(diver.Id, out int lastTeleports) && lastTeleports != teleports;
+                previousTeleportCounts[diver.Id] = teleports;
+                if (teleported || previousPositions.TryGetValue(diver.Id, out Vector3 from) == false)
                 {
                     previousPositions[diver.Id] = to;
                     continue;   // 첫 틱은 지나온 경로가 없다
@@ -79,7 +94,11 @@ namespace LOP
 
                 if (AnyLaserHits(tick, from, to))
                 {
-                    Respawn(diver, to.y, now);
+                    SkydiveDown.Begin(diver, SkydiveRespawnCause.Laser, tick, deltaTime, config);
+                    //  쓰러짐이 한 틱이면 쓰러진 채로 이 시스템이 안 돌 수 있다 — 무적과 기준점을 지금 잡는다.
+                    SkydiveDowned begun = diver.Get<SkydiveDowned>();
+                    previousPositions.Remove(diver.Id);
+                    invulnerableUntil[diver.Id] = begun.EndTick * deltaTime + InvulnerableSeconds;
                 }
             }
         }
@@ -118,25 +137,6 @@ namespace LOP
                 }
             }
             return false;
-        }
-
-        private void Respawn(GameFramework.World.Entity diver, float deathY, float now)
-        {
-            //  respawnCounts는 선반별 부활 순번(spread용) — 레이저 자신의 상태다. SkydiveRespawn은
-            //  이 값을 읽어 각도를 정하고 하나 늘려 돌려줄 뿐, 저장은 하지 않는다.
-            //  맵이 이 시스템보다 늦게 뜬다 — 생성 때 복사하지 말고 지금 읽는다.
-            int padId = diver.Get<SkydiveSave>()?.PadId ?? SkydiveSave.None;
-            var shelfYs = checkpoints.ShelfYs;
-            float spawnY = checkpoints.SpawnY;
-            var respawnPoints = checkpoints.RespawnPoints;
-            float shelfY = SkydiveCheckpoints.LastPassedShelfY(deathY, shelfYs, spawnY);
-            respawnCounts.TryGetValue(shelfY, out int order);
-            SkydiveRespawn.To(diver, deathY, config, shelfYs, spawnY, respawnPoints, ref order, savePads);
-            respawnCounts[shelfY] = order;
-            eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(diver.Id, SkydiveRespawnCause.Laser, padId) });
-
-            previousPositions[diver.Id] = GameFramework.World.EntityMotionExtensions.GetPosition(diver);
-            invulnerableUntil[diver.Id] = now + InvulnerableSeconds;
         }
 
         //  걸러내는 기준(EntityKind=Character + Simulated)은 SkydiveWorld.CollectDivers와 같아야

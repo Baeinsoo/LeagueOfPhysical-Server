@@ -17,7 +17,7 @@ namespace LOP.Tests
                 groundMoveSpeed: 4f, groundAccel: 100f, jumpPower: 11f, poseClearance: 5f, fallBrake: 150f,
                 glideWindLag: 0.2f, spreadWindLag: 2.06f, diveWindLag: 3.1f,
                 landingLethalSpeed: 15f,
-                restitution: 0.35f);
+                restitution: 0.35f, downedSeconds: 1f);
 
         static GameFramework.World.Entity Diver(string id, Vector3 position)
         {
@@ -47,6 +47,24 @@ namespace LOP.Tests
             Assert.AreEqual(270f, p.y, 1e-3f);
             Assert.AreEqual(100f, diver.Get<Stamina>().Current, 1e-3f);
             Assert.IsFalse(diver.Get<Posture>().Gliding);
+        }
+
+        [Test]
+        public void 쓰러진_몸은_재도전_구역에_있어도_순간이동하지_않는다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var diver = Diver("a", new Vector3(5f, -20f, 0f));
+            registry.Add(diver);
+            SkydiveDown.Begin(diver, SkydiveRespawnCause.Landing, 0, 0.02f, Config());
+            var field = new RetryField();
+            field.Add(new RetryZone(-15f, new Vector3(0f, 270f, 0f)));
+            var sink = new RecordingEventSink();
+
+            new SkydiveRetrySystem(registry, field, Config(), sink).Tick(1, 0.02f);
+
+            Assert.AreEqual(-20f, GameFramework.World.EntityMotionExtensions.GetPosition(diver).y, 1e-3f);
+            Assert.AreEqual(SkydiveRespawnCause.Landing, diver.Get<SkydiveDowned>().Cause);
+            Assert.AreEqual(0, sink.Events.Count);
         }
 
         [Test]

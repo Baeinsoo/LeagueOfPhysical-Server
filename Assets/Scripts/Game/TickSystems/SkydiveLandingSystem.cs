@@ -4,7 +4,7 @@ using UnityEngine;
 namespace LOP
 {
     /// <summary>
-    /// 세게 착지한 사람을 마지막으로 지난 선반으로 되돌린다.
+    /// 세게 착지한 사람을 쓰러뜨린다(부활은 SkydiveDownedSystem).
     ///
     /// <para>충격 속도는 <see cref="LandingImpact"/>가 이미 들고 있다 — 이동이 끝나면 그 값을
     /// 다시 구할 수 없어서 공유 이동 단계가 남겨 둔 것이다(<see cref="SkydiveDoorSystem"/>은
@@ -18,8 +18,6 @@ namespace LOP
         private readonly GameFramework.World.IEventSink eventSink;
         private readonly SavePadField savePads;   // 비어 있으면 옛 자동 체크포인트
 
-        //  선반별 부활 순번 — 레이저·문과 공유하지 않는다(SkydiveRespawn 주석 참고).
-        private readonly Dictionary<float, int> respawnCounts = new Dictionary<float, int>();
         private readonly List<GameFramework.World.Entity> divers = new List<GameFramework.World.Entity>();
 
         public SkydiveLandingSystem(GameFramework.World.EntityRegistry entityRegistry,
@@ -41,26 +39,16 @@ namespace LOP
             for (int i = 0; i < divers.Count; i++)
             {
                 GameFramework.World.Entity diver = divers[i];
+                if (SkydiveDown.IsDowned(diver))
+                {
+                    continue;
+                }
                 if (SkydiveLanding.IsLethal(diver, config) == false)
                 {
                     continue;
                 }
-                Respawn(diver, GameFramework.World.EntityMotionExtensions.GetPosition(diver).y);
+                SkydiveDown.Begin(diver, SkydiveRespawnCause.Landing, tick, deltaTime, config);
             }
-        }
-
-        private void Respawn(GameFramework.World.Entity diver, float deathY)
-        {
-            //  맵이 이 시스템보다 늦게 뜬다 — 생성 때 복사하지 말고 지금 읽는다.
-            int padId = diver.Get<SkydiveSave>()?.PadId ?? SkydiveSave.None;
-            var shelfYs = checkpoints.ShelfYs;
-            float spawnY = checkpoints.SpawnY;
-            var respawnPoints = checkpoints.RespawnPoints;
-            float shelfY = SkydiveCheckpoints.LastPassedShelfY(deathY, shelfYs, spawnY);
-            respawnCounts.TryGetValue(shelfY, out int order);
-            SkydiveRespawn.To(diver, deathY, config, shelfYs, spawnY, respawnPoints, ref order, savePads);
-            respawnCounts[shelfY] = order;
-            eventSink.Emit(new GameFramework.World.WorldEvent[] { new SkydiveRespawnEvent(diver.Id, SkydiveRespawnCause.Landing, padId) });
         }
 
         //  걸러내는 기준은 SkydiveDoorSystem.CollectDivers와 같아야 한다 — 판정 대상 집합이

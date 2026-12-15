@@ -141,6 +141,7 @@ namespace LOP
 
                 FillSkydiveSave(snap, worldEntity);
                 FillSkydiveMotion(snap, worldEntity);
+                FillSkydiveDowned(snap, worldEntity);
 
                 //  Skydive 전용 필드. 이 컴포넌트가 없는 게임(Flappy·FlapWang·판치기)에서는
                 //  posture/stamina가 null이라 기본값(0/false)이 나가고, 그 게임들은 이 필드를
@@ -223,6 +224,15 @@ namespace LOP
             var motion = entity.Get<MotionState>();
             //  값+1로 싣는다 — 0은 "안 보냄"이라 받는 쪽이 걷기(0)로 오해하지 않는다(save_pad_id와 같은 방식).
             snap.MotionState = motion != null ? (int)motion.Value + 1 : 0;
+        }
+
+        //  쓰러짐: 시작·끝 틱 + 원인+1. 0은 "쓰러지지 않음"이라 원인 0(레이저)과 헷갈리지 않는다. DeathY는 서버 전용이라 안 싣는다.
+        public static void FillSkydiveDowned(EntitySnap snap, GameFramework.World.Entity entity)
+        {
+            var downed = entity.Get<SkydiveDowned>();
+            snap.DownedStartTick = downed?.StartTick ?? 0;
+            snap.DownedEndTick = downed?.EndTick ?? 0;
+            snap.DownedCause = downed != null ? (int)downed.Cause + 1 : 0;
         }
 
         public static void FillSkydiveSave(EntitySnap snap, GameFramework.World.Entity entity)

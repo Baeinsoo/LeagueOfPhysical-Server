@@ -15,7 +15,7 @@ namespace LOP.Tests
                 groundMoveSpeed: 4f, groundAccel: 100f, jumpPower: 11f, poseClearance: 5f, fallBrake: 150f,
                 glideWindLag: 0.2f, spreadWindLag: 2.06f, diveWindLag: 3.1f,
                 landingLethalSpeed: 15f,
-                restitution: 0.35f);
+                restitution: 0.35f, downedSeconds: 1f);
 
         [Test]
         public void 스카이다이브_몸은_결승_등수를_갖는다()
@@ -92,6 +92,32 @@ namespace LOP.Tests
 
             Assert.AreEqual((int)SkydiveMotionState.Skydiving + 1, snapA.MotionState, "값+1 — 0은 '안 보냄'");
             Assert.AreEqual(0, snapB.MotionState, "스카이다이브 몸이 아니면 0");
+        }
+
+        [Test]
+        public void 쓰러진_몸의_끝_틱과_원인을_싣는다()
+        {
+            var downed = new GameFramework.World.Entity("a");
+            downed.Add(new SkydiveDowned { StartTick = 100, EndTick = 150, Cause = SkydiveRespawnCause.Door });
+            var snap = new EntitySnap();
+
+            EntitySnapshotBroadcastSystem.FillSkydiveDowned(snap, downed);
+
+            Assert.AreEqual(100, snap.DownedStartTick);
+            Assert.AreEqual(150, snap.DownedEndTick);
+            Assert.AreEqual((int)SkydiveRespawnCause.Door + 1, snap.DownedCause, "원인+1 — 0은 '쓰러지지 않음'");
+        }
+
+        [Test]
+        public void 쓰러지지_않은_몸은_원인_0()
+        {
+            var alive = new GameFramework.World.Entity("b");
+            var snap = new EntitySnap { DownedCause = 9, DownedEndTick = 9 };
+
+            EntitySnapshotBroadcastSystem.FillSkydiveDowned(snap, alive);
+
+            Assert.AreEqual(0, snap.DownedCause);
+            Assert.AreEqual(0, snap.DownedEndTick);
         }
     }
 }

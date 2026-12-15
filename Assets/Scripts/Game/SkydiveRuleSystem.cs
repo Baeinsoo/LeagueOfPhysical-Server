@@ -29,6 +29,10 @@ namespace LOP
         /// <summary>판 도중 나가 있는 사람 — 판이 그 사람을 기다리지 않게. 시험 등에서 없으면 아무도 안 나간 것으로 본다.</summary>
         [VContainer.Inject] public PlayerPresence Presence { get; set; }
 
+        /// <summary>쓰러진 채 시간 상한을 맞은 몸의 등수를 부활 자리로 매기려고 쓴다.</summary>
+        [VContainer.Inject] public CheckpointField Checkpoints { get; set; }
+        [VContainer.Inject] public SavePadField SavePads { get; set; }
+
         private bool IsAway(string userId) => userId != null && Presence != null && Presence.IsAway(userId);
 
         public SkydiveRuleSystem(IRoomDataStore roomDataStore, EntitySpawner entitySpawner,
@@ -113,6 +117,18 @@ namespace LOP
         // 지금은 그 조작을 시험하는 중이라 넉넉하게 둔다. 재미가 잡히면 다시 조인다.
         public long MatchDurationTicks => 15000;
 
+        //  쓰러진 몸은 죽은 자리에 얼어 있지만 곧 부활 자리로 간다 — 죽은 깊이로 매기면 산 사람보다 앞선다.
+        private float RankY(GameFramework.World.Entity entity, float y)
+        {
+            SkydiveDowned downed = entity.Get<SkydiveDowned>();
+            if (downed == null || Checkpoints == null)
+            {
+                return y;
+            }
+            return SkydiveRespawn.BasePoint(entity, downed.DeathY, Checkpoints.ShelfYs, Checkpoints.SpawnY,
+                                            Checkpoints.RespawnPoints, SavePads).y;
+        }
+
         /// <summary>
         /// 먼저 닿은 순서로 등수를 매긴다. 규칙 자체는 <see cref="FinishPlacements"/>에 있고 여기는
         /// 이 게임의 진행도를 넘길 뿐이다 — 아래로 내려갈수록 앞선 것이라 부호를 뒤집어 준다.
@@ -135,7 +151,7 @@ namespace LOP
                 }
                 else
                 {
-                    unfinished.Add((pair.Value, -body.Position.Y));   // 낮을수록 앞섰다
+                    unfinished.Add((pair.Value, -RankY(entityRegistry.Get(pair.Key), body.Position.Y)));   // 낮을수록 앞섰다
                 }
             }
 

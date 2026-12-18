@@ -37,6 +37,36 @@ namespace LOP.Tests
         }
     }
 
+    /// <summary>
+    /// 공유 월드 Detection이 거는 착지 반죽을 월드 없이 흉내 낸다 — 월드와 같은 규칙 함수
+    /// (<see cref="SkydiveLanding.TryBeginDown"/>)를 같은 대상(캐릭터·시뮬 대상)에 부른다.
+    /// </summary>
+    public sealed class LandingDownStep
+    {
+        private readonly GameFramework.World.EntityRegistry registry;
+        private readonly SkydiveConfig config;
+        private readonly RetryField retries;
+
+        public LandingDownStep(GameFramework.World.EntityRegistry registry, SkydiveConfig config, RetryField retries = null)
+        {
+            this.registry = registry;
+            this.config = config;
+            this.retries = retries;
+        }
+
+        public void Tick(long tick, float deltaTime)
+        {
+            foreach (var entity in registry.All)
+            {
+                if (entity.Get<EntityKind>()?.Kind != EntityType.Character || entity.Has<GameFramework.World.Simulated>() == false)
+                {
+                    continue;
+                }
+                SkydiveLanding.TryBeginDown(entity, retries, tick, deltaTime, config);
+            }
+        }
+    }
+
     public class SkydiveDownedSystemTests
     {
         const float DeltaTime = 0.02f;
@@ -52,8 +82,8 @@ namespace LOP.Tests
             return e;
         }
 
-        static SkydiveLandingSystem Landing(GameFramework.World.EntityRegistry r, RecordingEventSink sink = null)
-            => new SkydiveLandingSystem(r, DownedTestSupport.Config(), SkydiveTestCourse.Checkpoints(), sink ?? new RecordingEventSink());
+        static LandingDownStep Landing(GameFramework.World.EntityRegistry r, RecordingEventSink sink = null)
+            => new LandingDownStep(r, DownedTestSupport.Config());
 
         [Test]
         public void 세게_착지하면_그_틱엔_부활하지_않고_쓰러진다()
@@ -184,14 +214,14 @@ namespace LOP.Tests
                 var cfg = DownedTestSupport.Config();
                 var cp = SkydiveTestCourse.Checkpoints();
 
-                //  End 순서: 문 → 착지
+                //  착지 반죽은 공유 월드(Detection)가 먼저 건다 → 그 뒤 End의 문은 쓰러진 몸을 건너뛴다(스펙 §8).
+                new LandingDownStep(registry, cfg).Tick(12, DeltaTime);
                 new SkydiveDoorSystem(registry, doors, cfg, cp, sink).Tick(12, DeltaTime);
-                new SkydiveLandingSystem(registry, cfg, cp, sink).Tick(12, DeltaTime);
-                Assert.AreEqual(SkydiveRespawnCause.Door, diver.Get<SkydiveDowned>().Cause, "먼저 도는 시스템의 원인이어야 한다");
+                Assert.AreEqual(SkydiveRespawnCause.Landing, diver.Get<SkydiveDowned>().Cause, "월드가 먼저 건 착지가 이긴다");
 
                 DownedTestSupport.RespawnAtEnd(registry, diver, sink);
                 Assert.AreEqual(1, sink.Events.Count);
-                Assert.AreEqual(SkydiveRespawnCause.Door, ((SkydiveRespawnEvent)sink.Events[0]).cause);
+                Assert.AreEqual(SkydiveRespawnCause.Landing, ((SkydiveRespawnEvent)sink.Events[0]).cause);
             }
             finally
             {
@@ -312,7 +342,7 @@ namespace LOP.Tests
             var laser = new SkydiveLaserSystem(registry, lasers, cfg, SkydiveTestCourse.Checkpoints(), new RecordingEventSink());
 
             laser.Tick(1, DeltaTime);   // 죽는 자리를 기준점으로 캐시
-            new SkydiveLandingSystem(registry, cfg, SkydiveTestCourse.Checkpoints(), new RecordingEventSink()).Tick(1, DeltaTime);
+            new LandingDownStep(registry, cfg).Tick(1, DeltaTime);
             DownedTestSupport.RespawnAtEnd(registry, diver, null, null, null, 0.001f);
             laser.Tick(diver.Get<SkydiveDowned>()?.EndTick ?? 2, DeltaTime);
 

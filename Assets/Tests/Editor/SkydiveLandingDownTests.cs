@@ -4,7 +4,8 @@ using UnityEngine;
 
 namespace LOP.Tests
 {
-    public class SkydiveLandingSystemTests
+    /// <summary>착지 반죽(공유 규칙 <see cref="SkydiveLanding.TryBeginDown"/>) 뒤 서버 부활까지.</summary>
+    public class SkydiveLandingDownTests
     {
         static SkydiveConfig Config()
             => new SkydiveConfig(
@@ -33,8 +34,8 @@ namespace LOP.Tests
             return e;
         }
 
-        static SkydiveLandingSystem System(GameFramework.World.EntityRegistry registry)
-            => new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), new RecordingEventSink());
+        static LandingDownStep System(GameFramework.World.EntityRegistry registry)
+            => new LandingDownStep(registry, Config());
 
         [Test]
         public void 치명_속도로_착지하면_마지막_선반으로_되돌린다()
@@ -105,7 +106,7 @@ namespace LOP.Tests
         /// <summary>
         /// 같은 틱에 레이저·문이 먼저 이 다이버를 부활시켜 놓은 경우를 흉내낸다. 착지 충격은
         /// 그 사고와 무관하게(이동이 이미 이 틱에 적어 둔 값이라) 남아 있는데, 그걸 그대로 두면
-        /// SkydiveLandingSystem이 "방금 부활한 자리"를 죽은 자리로 알고 선반을 한 번 더 되돌려
+        /// 착지 반죽 규칙이 "방금 부활한 자리"를 죽은 자리로 알고 선반을 한 번 더 되돌려
         /// 한 사고에 두 구간을 잃는다. 한 사고는 한 구간만 잃어야 한다.
         /// </summary>
         [Test]
@@ -143,7 +144,7 @@ namespace LOP.Tests
             registry.Add(diver);
             var sink = new RecordingEventSink();
 
-            new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
+            new LandingDownStep(registry, Config()).Tick(0, 0.02f);
             Assert.AreEqual(0, sink.Events.Count, "쓰러지는 틱엔 되돌림 사건이 나가면 안 된다");
             DownedTestSupport.RespawnAtEnd(registry, diver, sink);
 
@@ -163,7 +164,7 @@ namespace LOP.Tests
             registry.Add(diver);
             var sink = new RecordingEventSink();
 
-            new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
+            new LandingDownStep(registry, Config()).Tick(0, 0.02f);
 
             Assert.AreEqual(0, sink.Events.Count);
         }
@@ -182,7 +183,7 @@ namespace LOP.Tests
             registry.Add(running);
             var sink = new RecordingEventSink();
 
-            new SkydiveLandingSystem(registry, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, 0.02f);
+            new LandingDownStep(registry, Config()).Tick(0, 0.02f);
 
             Assert.AreEqual(10f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
             Assert.IsFalse(SkydiveDown.IsDowned(finished), "결승한 몸을 쓰러뜨렸다");

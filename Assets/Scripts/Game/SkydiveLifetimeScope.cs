@@ -54,7 +54,9 @@ namespace LOP
                 c.Resolve<CatchTargetField>(),
                 c.Resolve<StormHazardField>(),
                 c.Resolve<StormHazardSystem>(),
-                lasers: c.Resolve<LaserField>()), Lifetime.Singleton);
+                lasers: c.Resolve<LaserField>(),
+                //  착지 반죽은 월드가 건다 — 별 맵 다시 떨어지기에 걸리는 몸은 빼야 해서 같이 넘긴다.
+                retries: c.Resolve<RetryField>()), Lifetime.Singleton);
 
             builder.Register<ICharacterCreator, SkydivePlayerCreator>(Lifetime.Singleton);
             builder.Register<IGameRuleSystem, SkydiveRuleSystem>(Lifetime.Singleton);
@@ -93,13 +95,6 @@ namespace LOP
                 c.Resolve<GameFramework.World.IEventSink>(),
                 c.Resolve<SavePadField>()), Lifetime.Singleton);
 
-            builder.Register(c => new SkydiveLandingSystem(
-                c.Resolve<GameFramework.World.EntityRegistry>(),
-                c.Resolve<SkydiveConfig>(),
-                c.Resolve<CheckpointField>(),
-                c.Resolve<GameFramework.World.IEventSink>(),
-                c.Resolve<SavePadField>()), Lifetime.Singleton);
-
             builder.Register(c => new SkydiveDownedSystem(
                 c.Resolve<GameFramework.World.EntityRegistry>(),
                 c.Resolve<SkydiveConfig>(),
@@ -111,14 +106,14 @@ namespace LOP
             // 도착 감시를 러너의 End 페이즈에 문다. 시스템이 스스로 IRunner를 잡으면
             // 러너→룰→도착→러너로 고리가 생겨 컨테이너가 아예 안 만들어진다.
             //
-            // 아래 네 시스템끼리의 등록 순서는 결승 판정에는 영향이 없다 — FinishState는
+            // 아래 시스템끼리의 등록 순서는 결승 판정에는 영향이 없다 — FinishState는
             // world.Tick(러너가 이 End 페이즈보다 먼저 부른다) 안의 SkydiveWorld.Detection이
             // 이미 확정해 두고, FinishTrackingSystem은 그 결과를 옮겨 담을 뿐 스스로 판정하지
-            // 않는다(FinishSystem.cs 참고). 그래서 레이저·문·착지가 End 안에서 FinishTrackingSystem보다
+            // 않는다(FinishSystem.cs 참고). 그래서 레이저·문이 End 안에서 FinishTrackingSystem보다
             // 앞이든 뒤든 결승 통과 여부는 달라지지 않는다.
             //
-            // 죽음(착지·문·레이저)은 이제 즉시 부활이 아니라 쓰러짐이다. 부활은 SkydiveDownedSystem이
-            // End의 맨 앞에서 끝 틱에 한다. End 안에서 죽은 몸은 쓰러진 채 남고, 다음 world.Tick이 쓰러진 몸을
+            // 죽음(착지·문·레이저)은 이제 즉시 부활이 아니라 쓰러짐이다. 착지는 world.Tick(Detection)이, 문·레이저는 End가 건다.
+            // 부활은 SkydiveDownedSystem이 End의 맨 앞에서 끝 틱에 한다. 죽은 몸은 쓰러진 채 남고, 다음 world.Tick이 쓰러진 몸을
             // 통째로 건너뛰므로 이미 비워진 LandingImpact나 죽은 자리를 보고 완주로 잘못 인정할 일이 없다.
             builder.RegisterBuildCallback(container =>
             {
@@ -129,11 +124,9 @@ namespace LOP
                     container.Resolve<SkydiveLaserSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
                     container.Resolve<SkydiveDoorSystem>());
-                //  다시 떨어지기는 착지보다 먼저 — 별을 놓치고 구름에 세게 닿은 틱에 착지 사망(저장 발판으로 되돌림)이 먼저 가로채면 안 된다.
+                //  착지 반죽은 world.Tick(Detection)이 이미 걸었다 — 다시 떨어지기에 걸리는 몸은 월드가 빼 두므로 여기서 순간이동한다.
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
                     container.Resolve<SkydiveRetrySystem>());
-                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
-                    container.Resolve<SkydiveLandingSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
                     container.Resolve<FinishTrackingSystem>());
             });

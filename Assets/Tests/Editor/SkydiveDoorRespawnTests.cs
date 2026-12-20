@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace LOP.Tests
 {
-    public class SkydiveDoorSystemTests
+    public class SkydiveDoorRespawnTests
     {
         const float DeltaTime = 0.02f;
 
@@ -53,8 +53,14 @@ namespace LOP.Tests
             return entity;
         }
 
-        static SkydiveDoorSystem BuildSystem(GameFramework.World.EntityRegistry registry, DoorField doorField)
-            => new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), new RecordingEventSink());
+        //  문 쓰러짐은 공유 월드(Detection)가 건다 — 월드와 같은 규칙 함수로 쓰러뜨린다. 판정 자체는 Shared의 SkydiveWorldTests가 지킨다.
+        static void CrushAt(GameFramework.World.Entity diver, DoorField doorField, long tick)
+        {
+            if (SkydiveHazardDown.CrushedByDoor(diver, doorField.All, tick, Config()))
+            {
+                SkydiveDown.Begin(diver, SkydiveRespawnCause.Door, tick, DeltaTime, Config());
+            }
+        }
 
         [Test]
         public void 닫힌_문_안에_있으면_마지막_선반으로_되돌아간다()
@@ -68,9 +74,8 @@ namespace LOP.Tests
             try
             {
                 doorField.Add(door);
-                var system = BuildSystem(registry, doorField);
 
-                system.Tick(12, DeltaTime);   // 완전히 닫힌 틱
+                CrushAt(diver, doorField, 12);   // 완전히 닫힌 틱
                 Assert.AreEqual(99.8f, diver.Get<GameFramework.World.Transform>().Position.Y, 0.001f, "죽는 틱에 바로 부활했다");
                 DownedTestSupport.RespawnAtEnd(registry, diver);
 
@@ -94,64 +99,6 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void 열려_있으면_안_되돌아간다()
-        {
-            var registry = new GameFramework.World.EntityRegistry();
-            var start = new Vector3(0f, 99.8f, 0f);
-            var diver = Diver("diver-1", start);
-            registry.Add(diver);
-
-            var doorField = new DoorField();
-            var door = PlaceDoor(period: 20, openTicks: 6, moveTicks: 4);
-            try
-            {
-                doorField.Add(door);
-                var system = BuildSystem(registry, doorField);
-
-                system.Tick(0, DeltaTime);   // 열림 구간
-
-                var transform = diver.Get<GameFramework.World.Transform>();
-                Assert.AreEqual(start.x, transform.Position.X, 0.001f);
-                Assert.AreEqual(start.y, transform.Position.Y, 0.001f);
-                Assert.AreEqual(start.z, transform.Position.Z, 0.001f);
-                Assert.AreEqual(0, transform.TeleportCount);
-            }
-            finally
-            {
-                Object.DestroyImmediate(door.gameObject);
-            }
-        }
-
-        [Test]
-        public void 닫히는_중이면_안_되돌아간다()
-        {
-            var registry = new GameFramework.World.EntityRegistry();
-            var start = new Vector3(0f, 99.8f, 0f);
-            var diver = Diver("diver-1", start);
-            registry.Add(diver);
-
-            var doorField = new DoorField();
-            var door = PlaceDoor(period: 20, openTicks: 6, moveTicks: 4);   // 닫히는 중 = [6,10)
-            try
-            {
-                doorField.Add(door);
-                var system = BuildSystem(registry, doorField);
-
-                system.Tick(8, DeltaTime);   // 밀려날 기회를 줘야 하는 구간
-
-                var transform = diver.Get<GameFramework.World.Transform>();
-                Assert.AreEqual(start.x, transform.Position.X, 0.001f);
-                Assert.AreEqual(start.y, transform.Position.Y, 0.001f);
-                Assert.AreEqual(start.z, transform.Position.Z, 0.001f);
-                Assert.AreEqual(0, transform.TeleportCount);
-            }
-            finally
-            {
-                Object.DestroyImmediate(door.gameObject);
-            }
-        }
-
-        [Test]
         public void 부활은_텔레포트_카운트를_올린다()
         {
             var registry = new GameFramework.World.EntityRegistry();
@@ -163,11 +110,10 @@ namespace LOP.Tests
             try
             {
                 doorField.Add(door);
-                var system = BuildSystem(registry, doorField);
 
                 Assert.AreEqual(0, diver.Get<GameFramework.World.Transform>().TeleportCount);
 
-                system.Tick(12, DeltaTime);
+                CrushAt(diver, doorField, 12);
                 Assert.AreEqual(0, diver.Get<GameFramework.World.Transform>().TeleportCount, "쓰러지는 틱엔 순간이동이 없다");
                 DownedTestSupport.RespawnAtEnd(registry, diver);
 
@@ -193,7 +139,7 @@ namespace LOP.Tests
             try
             {
                 doorField.Add(door);
-                new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(12, DeltaTime);
+                CrushAt(diver, doorField, 12);
                 Assert.AreEqual(0, sink.Events.Count, "쓰러지는 틱엔 되돌림 사건이 나가면 안 된다");
                 DownedTestSupport.RespawnAtEnd(registry, diver, sink);
 
@@ -220,36 +166,12 @@ namespace LOP.Tests
             try
             {
                 doorField.Add(door);
-                new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(0, DeltaTime);
+                //  열린 틱엔 쓰러뜨리지 않고, 쓰러진 몸이 없으면 End의 부활 시스템도 사건을 안 보낸다.
+                var diver = registry.Get("diver-1");
+                CrushAt(diver, doorField, 0);
+                Assert.IsFalse(SkydiveDown.IsDowned(diver));
+                DownedTestSupport.System(registry, sink).Tick(1000, DeltaTime);
                 Assert.AreEqual(0, sink.Events.Count);
-            }
-            finally
-            {
-                Object.DestroyImmediate(door.gameObject);
-            }
-        }
-
-        [Test]
-        public void 결승한_다이버는_닫힌_문에_끼어도_되돌리지_않는다()
-        {
-            var registry = new GameFramework.World.EntityRegistry();
-            var finished = Diver("done", new Vector3(0f, 99.8f, 0f));
-            finished.Add(new FinishState { FinishedTick = 5 });
-            var running = Diver("run", new Vector3(0f, 99.8f, 0f));
-            running.Add(new FinishState());
-            registry.Add(finished);
-            registry.Add(running);
-            var doorField = new DoorField();
-            var door = PlaceDoor(period: 20, openTicks: 6, moveTicks: 4);
-            var sink = new RecordingEventSink();
-            try
-            {
-                doorField.Add(door);
-                new SkydiveDoorSystem(registry, doorField, Config(), SkydiveTestCourse.Checkpoints(), sink).Tick(12, DeltaTime);
-
-                Assert.AreEqual(99.8f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
-                Assert.IsFalse(SkydiveDown.IsDowned(finished), "결승한 몸을 쓰러뜨렸다");
-                Assert.IsTrue(SkydiveDown.IsDowned(running), "대조: 안 끝난 몸만 쓰러뜨려야 한다");
             }
             finally
             {

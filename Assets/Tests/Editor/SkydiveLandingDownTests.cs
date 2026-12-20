@@ -21,7 +21,7 @@ namespace LOP.Tests
                 restitution: 0.35f, downedSeconds: 1f,
                 landingStumbleSpeed: 18f, stumbleSeconds: 0.5f);
 
-        //  SkydiveDoorSystemTests의 조립을 그대로 따른다 — 판정 대상 집합이 어긋나면 안 되므로
+        //  SkydiveDoorRespawnTests의 조립을 그대로 따른다 — 판정 대상 집합이 어긋나면 안 되므로
         //  다이버를 만드는 방식도 같아야 한다.
         static GameFramework.World.Entity Diver(string id, float y)
         {
@@ -49,7 +49,7 @@ namespace LOP.Tests
             System(registry).Tick(0, 0.02f);
             DownedTestSupport.RespawnAtEnd(registry, diver);
 
-            //  SkydiveDoorSystemTests.닫힌_문_안에_있으면_마지막_선반으로_되돌아간다와 같은 방식으로
+            //  SkydiveDoorRespawnTests.닫힌_문_안에_있으면_마지막_선반으로_되돌아간다와 같은 방식으로
             //  기대 좌표를 구한다 — 부활 순번이 비어 있던 참이라 spread 각도는 0(=+X로 2m).
             var transform = diver.Get<GameFramework.World.Transform>();
             Vector3 expected = SkydiveTestCourse.RespawnPoints[200f] + new Vector3(2f, 0f, 0f);

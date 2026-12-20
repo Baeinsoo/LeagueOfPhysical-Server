@@ -79,22 +79,6 @@ namespace LOP
 
             //  맵 씬의 LaserVolume 마커가 맵 로드 시 여기에 자기를 넣는다.
             builder.Register<LaserField>(Lifetime.Singleton);
-            builder.Register(c => new SkydiveLaserSystem(
-                c.Resolve<GameFramework.World.EntityRegistry>(),
-                c.Resolve<LaserField>(),
-                c.Resolve<SkydiveConfig>(),
-                c.Resolve<CheckpointField>(),
-                c.Resolve<GameFramework.World.IEventSink>(),
-                c.Resolve<SavePadField>()), Lifetime.Singleton);
-
-            builder.Register(c => new SkydiveDoorSystem(
-                c.Resolve<GameFramework.World.EntityRegistry>(),
-                c.Resolve<DoorField>(),
-                c.Resolve<SkydiveConfig>(),
-                c.Resolve<CheckpointField>(),
-                c.Resolve<GameFramework.World.IEventSink>(),
-                c.Resolve<SavePadField>()), Lifetime.Singleton);
-
             builder.Register(c => new SkydiveDownedSystem(
                 c.Resolve<GameFramework.World.EntityRegistry>(),
                 c.Resolve<SkydiveConfig>(),
@@ -109,22 +93,18 @@ namespace LOP
             // 아래 시스템끼리의 등록 순서는 결승 판정에는 영향이 없다 — FinishState는
             // world.Tick(러너가 이 End 페이즈보다 먼저 부른다) 안의 SkydiveWorld.Detection이
             // 이미 확정해 두고, FinishTrackingSystem은 그 결과를 옮겨 담을 뿐 스스로 판정하지
-            // 않는다(FinishSystem.cs 참고). 그래서 레이저·문이 End 안에서 FinishTrackingSystem보다
-            // 앞이든 뒤든 결승 통과 여부는 달라지지 않는다.
+            // 않는다(FinishSystem.cs 참고). 그래서 End 안의 순서와 무관하게
+            // 결승 통과 여부는 달라지지 않는다.
             //
-            // 죽음(착지·문·레이저)은 이제 즉시 부활이 아니라 쓰러짐이다. 착지는 world.Tick(Detection)이, 문·레이저는 End가 건다.
-            // 부활은 SkydiveDownedSystem이 End의 맨 앞에서 끝 틱에 한다. 죽은 몸은 쓰러진 채 남고, 다음 world.Tick이 쓰러진 몸을
+            // 죽음(착지·문·레이저)은 즉시 부활이 아니라 쓰러짐이고, 셋 다 world.Tick(Detection)이 건다.
+            // End는 부활(SkydiveDownedSystem, 맨 앞에서 끝 틱에)·다시 떨어지기·결승 추적만 한다. 죽은 몸은 쓰러진 채 남고, 다음 world.Tick이 쓰러진 몸을
             // 통째로 건너뛰므로 이미 비워진 LandingImpact나 죽은 자리를 보고 완주로 잘못 인정할 일이 없다.
             builder.RegisterBuildCallback(container =>
             {
-                //  부활이 맨 앞 — 같은 틱에 끝 틱이 된 몸이 먼저 일어나야 아래 판정이 쓰러진 상태를 정확히 본다.
+                //  부활이 맨 앞 — 같은 틱에 끝 틱이 된 몸이 먼저 일어나야 아래 시스템이 쓰러진 상태를 정확히 본다.
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
                     container.Resolve<SkydiveDownedSystem>());
-                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
-                    container.Resolve<SkydiveLaserSystem>());
-                runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
-                    container.Resolve<SkydiveDoorSystem>());
-                //  착지 반죽은 world.Tick(Detection)이 이미 걸었다 — 다시 떨어지기에 걸리는 몸은 월드가 빼 두므로 여기서 순간이동한다.
+                //  착지·문·레이저 쓰러짐은 world.Tick(Detection)이 이미 걸었다 — 다시 떨어지기에 걸리는 몸은 월드가 빼 두므로 여기서 순간이동한다.
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
                     container.Resolve<SkydiveRetrySystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace LOP.Tests
 {
-    public class SkydiveLaserSystemTests
+    public class SkydiveLaserRespawnTests
     {
         const float DeltaTime = 0.02f;
 
@@ -27,12 +27,6 @@ namespace LOP.Tests
             => new Laser(new System.Numerics.Vector3(-5f, 1600f, 0f), length: 10f, radius: 0.1f,
                 startAngle: 0f, angularSpeed: 0f, sweepHalfRange: 0f, period: 0, onTicks: 0, phase: 0);
 
-        //  선반 1800 부활 지점(30,1800,-10) 바로 아래를 지나는 빔 — "부활 지점 근처를 지나는 빔"
-        //  시나리오를 실제로 재현해 무적 창이 없으면 곧바로 다시 걸리게 만든다.
-        static Laser LaserNearRespawnPoint()
-            => new Laser(new System.Numerics.Vector3(27f, 1600f, -10f), length: 10f, radius: 0.1f,
-                startAngle: 0f, angularSpeed: 0f, sweepHalfRange: 0f, period: 0, onTicks: 0, phase: 0);
-
         static GameFramework.World.Entity Diver(string id, Vector3 position)
         {
             var entity = new GameFramework.World.Entity(id);
@@ -45,9 +39,20 @@ namespace LOP.Tests
             return entity;
         }
 
-        static SkydiveLaserSystem BuildSystem(GameFramework.World.EntityRegistry registry, LaserField laserField,
-                                              CheckpointField checkpoints = null)
-            => new SkydiveLaserSystem(registry, laserField, Config(), checkpoints ?? SkydiveTestCourse.Checkpoints(), new RecordingEventSink());
+        //  레이저 쓰러짐은 공유 월드(Detection)가 건다 — 월드와 같은 규칙 함수로 쓰러뜨린다(from = 틱 시작 자리).
+        //  판정 자체는 Shared의 SkydiveWorldTests가 지킨다.
+        static void SweepFall(GameFramework.World.Entity diver, LaserField laserField)
+        {
+            Vector3 from = diver.Get<GameFramework.World.Transform>().Position.ToUnity();
+            diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();   // 빔을 뚫고 낙하
+            if (LaserHit(diver, laserField, from))
+            {
+                SkydiveDown.Begin(diver, SkydiveRespawnCause.Laser, 2, DeltaTime, Config());
+            }
+        }
+
+        static bool LaserHit(GameFramework.World.Entity diver, LaserField laserField, Vector3 from)
+            => SkydiveHazardDown.HitByLaser(diver, laserField.All, from, 2, Config(), out _);
 
         [Test]
         public void 레이저를_지나면_마지막_선반으로_되돌아가고_스태미나가_찬다()
@@ -59,11 +64,8 @@ namespace LOP.Tests
             var laserField = new LaserField();
             laserField.Add(CrossingLaser());
 
-            var system = BuildSystem(registry, laserField);
 
-            system.Tick(1, DeltaTime);   // 첫 틱 — 위치만 캐시
-            diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();   // 빔을 뚫고 낙하
-            system.Tick(2, DeltaTime);   // 이번 틱에 지나온 경로가 빔을 가로지른다
+            SweepFall(diver, laserField);
             Assert.AreEqual(1550f, diver.Get<GameFramework.World.Transform>().Position.Y, 0.001f, "죽는 틱에 바로 부활했다");
             DownedTestSupport.RespawnAtEnd(registry, diver);
 
@@ -92,80 +94,15 @@ namespace LOP.Tests
             var laserField = new LaserField();
             laserField.Add(CrossingLaser());
 
-            var system = BuildSystem(registry, laserField);
 
             Assert.AreEqual(0, diver.Get<GameFramework.World.Transform>().TeleportCount);
 
-            system.Tick(1, DeltaTime);
-            diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
-            system.Tick(2, DeltaTime);
+            SweepFall(diver, laserField);
             Assert.AreEqual(0, diver.Get<GameFramework.World.Transform>().TeleportCount, "쓰러지는 틱엔 순간이동이 없다");
             DownedTestSupport.RespawnAtEnd(registry, diver);
 
             //  클라가 이 카운트 변화를 보고 보간 대신 스냅 처리한다 — 부활은 이어지는 이동이 아니다.
             Assert.AreEqual(1, diver.Get<GameFramework.World.Transform>().TeleportCount);
-        }
-
-        [Test]
-        public void 첫_틱은_캐시된_위치가_없어_아무도_판정하지_않는다()
-        {
-            var registry = new GameFramework.World.EntityRegistry();
-            //  원점에서 이 위치까지 지나왔다고 잘못 가정하면 빔(1600)을 가로지르는 자리.
-            var start = new Vector3(0f, 1700f, 0f);
-            var diver = Diver("diver-1", start);
-            registry.Add(diver);
-
-            var laserField = new LaserField();
-            laserField.Add(CrossingLaser());
-
-            var system = BuildSystem(registry, laserField);
-
-            system.Tick(1, DeltaTime);
-
-            var transform = diver.Get<GameFramework.World.Transform>();
-            Assert.AreEqual(start.x, transform.Position.X, 0.001f);
-            Assert.AreEqual(start.y, transform.Position.Y, 0.001f);
-            Assert.AreEqual(start.z, transform.Position.Z, 0.001f);
-            Assert.AreEqual(0, transform.TeleportCount);
-        }
-
-        [Test]
-        public void 무적_시간_동안은_같은_빔에_다시_걸려도_되돌아가지_않는다()
-        {
-            var registry = new GameFramework.World.EntityRegistry();
-            var diver = Diver("diver-1", new Vector3(0f, 1650f, 0f));
-            registry.Add(diver);
-
-            var laserField = new LaserField();
-            laserField.Add(CrossingLaser());
-            laserField.Add(LaserNearRespawnPoint());   // 부활 지점(32,1800,-10) 바로 아래를 지나는 빔
-
-            var system = BuildSystem(registry, laserField);
-
-            system.Tick(1, DeltaTime);
-            diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
-            system.Tick(2, DeltaTime);   // 쓰러짐
-            long endTick = diver.Get<SkydiveDowned>().EndTick;
-            system.Tick(3, DeltaTime);   // 쓰러진 동안에도 도는 틱 — 부활 뒤 무적을 여기서 미리 잡는다
-            DownedTestSupport.RespawnAtEnd(registry, diver);   // 부활(→ 30,1800,-10) — 무적 창은 쓰러진 동안 이미 잡혀 있다
-            system.Tick(endTick, DeltaTime);   // 부활 직후 틱: 기준점만 잡는다
-
-            var transform = diver.Get<GameFramework.World.Transform>();
-            int teleportCountAfterFirstRespawn = transform.TeleportCount;
-            var stamina = diver.Get<Stamina>();
-            stamina.Current = 3f;   // 부활 이후 스태미나를 소모했다고 가정 — 다시 부활하면 안 바뀌어야 한다
-
-            //  무적 창 안에서 부활 지점 바로 아래 빔을 가로지르도록 낙하시킨다(x=32 그대로, y만 내려감).
-            //  무적이 없다면 LaserNearRespawnPoint에 곧바로 다시 걸린다.
-            var fallThroughAgain = new Vector3(32f, 1550f, -10f);
-            transform.Position = fallThroughAgain.ToNumerics();
-            system.Tick(endTick + 1, DeltaTime);   // 무적 만료(끝 틱 시각 + 2초) 전
-
-            Assert.AreEqual(fallThroughAgain.x, transform.Position.X, 0.001f);
-            Assert.AreEqual(fallThroughAgain.y, transform.Position.Y, 0.001f);
-            Assert.AreEqual(fallThroughAgain.z, transform.Position.Z, 0.001f);
-            Assert.AreEqual(teleportCountAfterFirstRespawn, transform.TeleportCount);
-            Assert.AreEqual(3f, stamina.Current);
         }
 
 
@@ -178,15 +115,12 @@ namespace LOP.Tests
             var laserField = new LaserField();
             laserField.Add(CrossingLaser());
             var checkpoints = new CheckpointField();
-            var system = BuildSystem(registry, laserField, checkpoints);
 
-            //  시스템이 생긴 뒤에 맵이 떠서 표식이 들어온다.
+            //  부활 시스템이 생긴 뒤에 맵이 떠서 표식이 들어온다.
             checkpoints.Add(3600f, new Vector3(0f, 3600f, 0f));
             checkpoints.Add(2000f, new Vector3(-25f, 2000f, -10f));
 
-            system.Tick(1, DeltaTime);
-            diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
-            system.Tick(2, DeltaTime);
+            SweepFall(diver, laserField);
             DownedTestSupport.RespawnAtEnd(registry, diver, null, checkpoints);
 
             var p = diver.Get<GameFramework.World.Transform>().Position;
@@ -211,11 +145,8 @@ namespace LOP.Tests
             checkpoints.Add(2000f, new Vector3(-25f, 2000f, -10f));
             var pads = new SavePadField();
             pads.Add(7, new Bounds(new Vector3(40f, 1699f, 40f), new Vector3(10f, 2f, 10f)), "테라스");
-            var system = new SkydiveLaserSystem(registry, laserField, Config(), checkpoints, new RecordingEventSink(), pads);
-
-            system.Tick(1, DeltaTime);
-            diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
-            system.Tick(2, DeltaTime);
+            
+            SweepFall(diver, laserField);
             DownedTestSupport.RespawnAtEnd(registry, diver, null, checkpoints, pads);
 
             var p = diver.Get<GameFramework.World.Transform>().Position;
@@ -234,11 +165,8 @@ namespace LOP.Tests
             var laserField = new LaserField();
             laserField.Add(CrossingLaser());
             var sink = new RecordingEventSink();
-            var system = new SkydiveLaserSystem(registry, laserField, Config(), SkydiveTestCourse.Checkpoints(), sink);
-
-            system.Tick(1, DeltaTime);
-            diver.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
-            system.Tick(2, DeltaTime);
+            
+            SweepFall(diver, laserField);
             Assert.AreEqual(0, sink.Events.Count, "쓰러지는 틱엔 되돌림 사건이 나가면 안 된다");
             DownedTestSupport.RespawnAtEnd(registry, diver, sink);
 
@@ -257,37 +185,13 @@ namespace LOP.Tests
             var laserField = new LaserField();
             laserField.Add(CrossingLaser());
             var sink = new RecordingEventSink();
-            var system = new SkydiveLaserSystem(registry, laserField, Config(), SkydiveTestCourse.Checkpoints(), sink);
-
-            system.Tick(1, DeltaTime);
-            system.Tick(2, DeltaTime);
+            
+            //  빔을 안 지나면 쓰러뜨리지 않고, 쓰러진 몸이 없으면 부활 시스템도 사건을 안 보낸다.
+            var diver = registry.Get("diver-1");
+            Assert.IsFalse(LaserHit(diver, laserField, new Vector3(0f, 1650f, 0f)));
+            DownedTestSupport.System(registry, sink).Tick(1000, DeltaTime);
 
             Assert.AreEqual(0, sink.Events.Count);
-        }
-
-        [Test]
-        public void 결승한_다이버는_빔을_지나도_되돌리지_않는다()
-        {
-            var registry = new GameFramework.World.EntityRegistry();
-            var finished = Diver("done", new Vector3(0f, 1650f, 0f));
-            finished.Add(new FinishState { FinishedTick = 1 });
-            var running = Diver("run", new Vector3(0f, 1650f, 0f));
-            running.Add(new FinishState());
-            registry.Add(finished);
-            registry.Add(running);
-            var laserField = new LaserField();
-            laserField.Add(CrossingLaser());
-            var sink = new RecordingEventSink();
-            var system = new SkydiveLaserSystem(registry, laserField, Config(), SkydiveTestCourse.Checkpoints(), sink);
-
-            system.Tick(1, DeltaTime);
-            finished.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
-            running.Get<GameFramework.World.Transform>().Position = new Vector3(0f, 1550f, 0f).ToNumerics();
-            system.Tick(2, DeltaTime);
-
-            Assert.AreEqual(1550f, GameFramework.World.EntityMotionExtensions.GetPosition(finished).y, 1e-3f, "결승한 몸을 되돌렸다");
-            Assert.IsFalse(SkydiveDown.IsDowned(finished), "결승한 몸을 쓰러뜨렸다");
-            Assert.IsTrue(SkydiveDown.IsDowned(running), "대조: 안 끝난 몸만 쓰러뜨려야 한다");
         }
     }
 }

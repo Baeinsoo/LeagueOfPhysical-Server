@@ -59,6 +59,7 @@ namespace LOP
                 {
                     SkinColorId = look.CharacterAppearance.SkinColorId,
                     HairColorId = look.CharacterAppearance.HairColorId,
+                    BodyStyleId = look.CharacterAppearance.BodyStyleId,
                 };
                 foreach (var slot in look.Slots)
                 {

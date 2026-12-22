@@ -83,13 +83,14 @@ namespace LOP.Tests
                 ["a"] = new PlayerLookDto
                 {
                     displayName = "가나", level = 1,
-                    characterAppearance = new CharacterAppearanceDto { skinColorId = 105, hairColorId = 204 },
+                    characterAppearance = new CharacterAppearanceDto { skinColorId = 105, hairColorId = 204, bodyStyleId = 2 },
                 },
             };
             var msg = MatchEndedMessageBuilder.Build(new[] { P("a", 1), P("b", 2) }, "a", looks, new[] { "a", "b" });
 
             Assert.AreEqual(105, msg.Placements[0].CharacterAppearance.SkinColorId);
             Assert.AreEqual(204, msg.Placements[0].CharacterAppearance.HairColorId);
+            Assert.AreEqual(2, msg.Placements[0].CharacterAppearance.BodyStyleId);
             //  조회에 없는 사람은 0(모름) — 클라가 기본값으로 그린다.
             Assert.AreEqual(0, msg.Placements[1].CharacterAppearance?.SkinColorId ?? 0);
         }

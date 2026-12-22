@@ -27,7 +27,7 @@ namespace LOP
                     ? $"플레이어 {rosterIndex + 1}"
                     : dto.displayName;
                 var appearance = dto.characterAppearance != null
-                    ? new CharacterAppearance(dto.characterAppearance.skinColorId, dto.characterAppearance.hairColorId)
+                    ? new CharacterAppearance(dto.characterAppearance.skinColorId, dto.characterAppearance.hairColorId, dto.characterAppearance.bodyStyleId)
                     : default;
                 return new PlayerLook(dto.slots, displayName, dto.level, appearance);
             }

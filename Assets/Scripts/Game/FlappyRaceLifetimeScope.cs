@@ -29,6 +29,10 @@ namespace LOP
             // 승강기·낙석 마커도 맵 로드 때 여기 들어온다(진자·셔터와 같은 이유) — 클·서 양쪽 다 등록해야 한다.
             builder.Register<FlappyLiftField>(Lifetime.Singleton);
             builder.Register<FlappyRockfallField>(Lifetime.Singleton);
+            // 광산 그랑프리의 굴착기·발판·승강기(박자 움직임)와 열차·비탈 광차(길 따라 달리기). 꼬리 바람도 뒤엣것이 답하므로
+            // 한쪽만 등록하면 전진 속도까지 갈린다.
+            builder.Register<FlappyCycleMoverField>(Lifetime.Singleton);
+            builder.Register<FlappyPathMoverField>(Lifetime.Singleton);
             // 부스트 패드도 같은 이유로 등록이 필요하다. 이건 특히 양쪽 다 해야 한다 — 한쪽만
             // 등록하면 그쪽만 패드를 밟아 전진 속도가 갈린다.
             builder.Register<FlappyBoostPadField>(Lifetime.Singleton);
@@ -57,7 +61,8 @@ namespace LOP
                 c.Resolve<GameFramework.World.IMotionBridge>(),
                 LayerMask.GetMask("Default", FlappyHologram.LayerName), c.Resolve<FlappyPendulumField>(), c.Resolve<FlappyShutterField>(),
                 c.Resolve<FlappyLiftField>(), c.Resolve<FlappyRockfallField>(), c.Resolve<FlappyMoteField>(),
-                c.Resolve<FlappyFlapComboSystem>()), Lifetime.Singleton);
+                c.Resolve<FlappyFlapComboSystem>(),
+                c.Resolve<FlappyCycleMoverField>(), c.Resolve<FlappyPathMoverField>()), Lifetime.Singleton);
             builder.Register<ICharacterCreator, FlappyBirdCreator>(Lifetime.Singleton);
             builder.Register<IGameRuleSystem, FlappyRaceRuleSystem>(Lifetime.Singleton);
 

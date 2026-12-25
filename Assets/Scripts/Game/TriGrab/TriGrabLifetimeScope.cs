@@ -31,17 +31,30 @@ namespace LOP
         /// </summary>
         public static void RegisterGame(IContainerBuilder builder, LOPRunner runner)
         {
-            //  두 판 세트를 모두 등록하고 맵 id로 하나만 쓴다 — 안 고른 쪽은 만들어지지도 틱에 물리지도 않는다.
+            //  세 판 세트를 모두 등록하고 맵 id로 하나만 쓴다 — 안 고른 쪽은 만들어지지도 틱에 물리지도 않는다.
             RegisterRing(builder);
             RegisterBrick(builder);
-            builder.Register<IGameRuleSystem>(c => IsBrickWall(c.Resolve<IRoomDataStore>())
-                ? (IGameRuleSystem)c.Resolve<BrickWallRuleSystem>()
-                : c.Resolve<TriGrabRuleSystem>(), Lifetime.Singleton);
+            RegisterPalm(builder);
+            builder.Register<IGameRuleSystem>(c => MapId(c.Resolve<IRoomDataStore>()) switch
+            {
+                BrickWallSeats.BrickWallMapId => c.Resolve<BrickWallRuleSystem>(),
+                PalmRuleSystem.PalmMapId => c.Resolve<PalmRuleSystem>(),
+                _ => c.Resolve<TriGrabRuleSystem>(),
+            }, Lifetime.Singleton);
 
             // 시스템이 러너를 직접 잡으면 순환이 생겨 빌드 콜백에서 붙인다(DodgeLifetimeScope와 같다).
             builder.RegisterBuildCallback(container =>
             {
-                if (IsBrickWall(container.Resolve<IRoomDataStore>()))
+                int mapId = MapId(container.Resolve<IRoomDataStore>());
+                if (mapId == PalmRuleSystem.PalmMapId)
+                {
+                    runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<PalmBotSystem>());
+                    runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<PalmMoveGateSystem>());
+                    runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<PalmMatchSystem>());
+                    runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(container.Resolve<PalmStateBroadcastSystem>());
+                    return;
+                }
+                if (mapId == BrickWallSeats.BrickWallMapId)
                 {
                     runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<BrickWallBotSystem>());
                     runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<BrickWallMoveGateSystem>());
@@ -100,11 +113,31 @@ namespace LOP
                 MountedArcheryBots.IsBot), Lifetime.Singleton);
         }
 
-        private static bool IsBrickWall(IRoomDataStore roomDataStore)
+        private static void RegisterPalm(IContainerBuilder builder)
+        {
+            builder.Register(c => new LOP.TriGrab.Palm.PalmMatch(unchecked((uint)c.Resolve<IMatchSeed>().Value)), Lifetime.Singleton);
+            builder.Register(c => new PalmRuleSystem(
+                c.Resolve<IRoomDataStore>(),
+                c.Resolve<EntitySpawner>(),
+                c.Resolve<LOP.TriGrab.Palm.PalmMatch>(),
+                c.Resolve<BrickWallRunClock>(),
+                new TriGrabBotFill(TriGrabTestBots.ReadFillTo, LOP.TriGrab.Palm.PalmConfig.MinPlayersWithBots)), Lifetime.Singleton);
+            builder.Register<PalmMatchSystem>(Lifetime.Singleton);
+            builder.Register<PalmMoveGateSystem>(Lifetime.Singleton);
+            builder.Register<PalmStateBroadcastSystem>(Lifetime.Singleton);
+            builder.Register(c => new PalmBotSystem(
+                c.Resolve<GameFramework.World.EntityRegistry>(),
+                c.Resolve<LOP.TriGrab.Palm.PalmMatch>(),
+                c.Resolve<InputBufferSystem>(),
+                c.Resolve<IMatchSeed>(),
+                MountedArcheryBots.IsBot), Lifetime.Singleton);
+        }
+
+        /// <summary>이번 판 맵 id. 읽을 수 없으면 0(원판으로 간다).</summary>
+        private static int MapId(IRoomDataStore roomDataStore)
         {
             var rounds = roomDataStore.match?.rounds;
-            if (rounds == null || rounds.Length == 0) return false;
-            return rounds[MatchSceneResolver.CurrentRoundIndex(rounds.Length)].mapId == BrickWallSeats.BrickWallMapId;
+            return rounds == null || rounds.Length == 0 ? 0 : rounds[MatchSceneResolver.CurrentRoundIndex(rounds.Length)].mapId;
         }
     }
 }

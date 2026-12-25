@@ -141,7 +141,11 @@ namespace LOP.Tests
             {
                 Build(1, seed);
                 state.AddZoneStage(new ZoneStage(1, Start, Start + 300, Start + 900, Vector2.zero, 12f, new Vector2(4f, 0f), 4f, 0f));
+                //  이 물결보다 늦게 떨어질 것이 이미 정해져 있어도 그 자리는 피한다.
+                state.AddCapsule(new Vector2(4f, 0f), Wave1Land + 100);
+                int before = state.Capsules.Count;
                 system.Tick(Wave1Land - Warn, Dt);
+                Assert.Greater(state.Capsules.Count, before, "물결이 실제로 놓였다");
                 AssertPlacementRules(Wave1Land);
             }
         }

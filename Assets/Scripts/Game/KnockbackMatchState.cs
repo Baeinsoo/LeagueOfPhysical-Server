@@ -25,13 +25,16 @@ namespace LOP
         public readonly Vector2 Position;
         public readonly long SpawnTick;
         public readonly long BrokenTick;
+        /// <summary>처음 떨어지는 묶음인가. 뽑기만 다르다.</summary>
+        public readonly bool Starter;
 
-        public KnockbackCapsuleFact(int id, Vector2 position, long spawnTick, long brokenTick)
+        public KnockbackCapsuleFact(int id, Vector2 position, long spawnTick, long brokenTick, bool starter)
         {
             Id = id;
             Position = position;
             SpawnTick = spawnTick;
             BrokenTick = brokenTick;
+            Starter = starter;
         }
     }
 
@@ -141,10 +144,11 @@ namespace LOP
         /// <summary>바닥에 남은 아이템. 줍거나 사라지면 빠진다.</summary>
         public IReadOnlyList<KnockbackDroppedItem> Items => items;
 
-        public int AddCapsule(Vector2 position, long spawnTick)
+        /// <param name="spawnTick">바닥에 닿는 틱. 미리 넣으면 그때까지는 예고만 보인다.</param>
+        public int AddCapsule(Vector2 position, long spawnTick, bool starter = false)
         {
             int id = nextCapsuleId++;
-            capsules.Add(new KnockbackCapsuleFact(id, position, spawnTick, KnockbackCapsules.Unbroken));
+            capsules.Add(new KnockbackCapsuleFact(id, position, spawnTick, KnockbackCapsules.Unbroken, starter));
             worldCapsules?.Add(id, position, spawnTick);
             MarkChanged();
             return id;
@@ -164,11 +168,11 @@ namespace LOP
             }
             var capsule = capsules[index];
             long brokenTick = tick + 1;
-            capsules[index] = new KnockbackCapsuleFact(capsule.Id, capsule.Position, capsule.SpawnTick, brokenTick);
+            capsules[index] = new KnockbackCapsuleFact(capsule.Id, capsule.Position, capsule.SpawnTick, brokenTick, capsule.Starter);
             worldCapsules?.SetBroken(id, brokenTick);
             pendingPickups.Add(new KnockbackPickupEvent(breakerId, KnockbackPickupSource.Capsule, 0, capsule.Position, capsule.Id));
 
-            var kind = KnockbackItemRoll.Roll(rng, config);
+            var kind = capsule.Starter ? KnockbackItemRoll.RollStarter(rng, config) : KnockbackItemRoll.Roll(rng, config);
             if (kind != KnockbackItemKind.None)
             {
                 items.Add(new KnockbackDroppedItem(nextItemId++, kind, capsule.Position, brokenTick, brokenTick + config.ItemLifeTicks));

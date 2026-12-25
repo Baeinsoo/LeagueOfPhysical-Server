@@ -164,6 +164,16 @@ namespace LOP.Tests
             Assert.AreEqual(2, end.Count, "다른 맵의 세트는 틱에 안 물린다");
         }
 
+        [Test]
+        public void MapId24_KeepsBrickWallSystems()
+        {
+            var container = BuildScope(BrickWallSeats.BrickWallMapId, out var runner);
+            CollectionAssert.AreEqual(new object[] { container.Resolve<BrickWallBotSystem>(), container.Resolve<BrickWallMoveGateSystem>() },
+                PhaseList(runner, typeof(LOP.Event.LOPRunner.Update.Begin)));
+            CollectionAssert.AreEqual(new object[] { container.Resolve<BrickWallMatchSystem>(), container.Resolve<BrickWallStateBroadcastSystem>() },
+                PhaseList(runner, typeof(LOP.Event.LOPRunner.Update.End)));
+        }
+
         [TestCase(BrickWallSeats.BrickWallMapId, typeof(BrickWallRuleSystem))]
         [TestCase(23, typeof(TriGrabRuleSystem))]
         public void OtherMaps_KeepTheirOwnRule(int mapId, System.Type rule)

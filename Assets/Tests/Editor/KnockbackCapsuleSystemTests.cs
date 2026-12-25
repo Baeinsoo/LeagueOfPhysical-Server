@@ -8,9 +8,11 @@ namespace LOP.Tests
     {
         const float Dt = 0.02f;
         const long Start = 100;
-        //  물결 20·35·50·65초 = 1000·1750·2500·3250틱, 아이템 수명 12초 = 600틱
-        const long Wave1 = Start + 1000;
-        const long Wave4 = Start + 3250;
+        //  예고 1.5초 = 75틱. 첫 묶음 착지 5초 = 250틱, 물결 착지 15·25…65초 = 750·1250…3250틱, 아이템 수명 12초 = 600틱
+        const long Warn = 75;
+        const long StarterLand = Start + 250;
+        const long Wave1Land = Start + 750;
+        const long Wave6Land = Start + 3250;
 
         static KnockbackConfig MakeConfig(int itemsEnabled, float emptyChance = 0.2f) => new KnockbackConfig(120f, 6f, 10f, 32f, 2f, 0.5f, 5f, 21f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
             new List<MountedArcheryZoneStageConfig>(), pillars: new KnockbackPillarLayout(4, 13f, 0.5f, 2f),
@@ -73,29 +75,78 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void StartCapsules_SixAtGameplayStart()
+        public void Floor_IsEmptyUntilStarterWarning()
         {
-            system.Tick(Start - 1, Dt);
-            Assert.AreEqual(0, state.Capsules.Count);
-
             system.Tick(Start, Dt);
-            Assert.AreEqual(6, state.Capsules.Count);
-            foreach (var c in state.Capsules) Assert.AreEqual(Start + 1, c.SpawnTick, "End 페이즈에 놓으니 다음 틱부터 있다");
-            Assert.AreEqual(6, world.Capsules.All.Count, "월드 목록에도 같이 들어간다");
+            system.Tick(StarterLand - Warn - 1, Dt);
+            Assert.AreEqual(0, state.Capsules.Count, "빈 바닥에서 시작한다");
 
-            system.Tick(Start + 1, Dt);
-            Assert.AreEqual(6, state.Capsules.Count, "시작 캡슐은 한 번만");
+            system.Tick(StarterLand - Warn, Dt);
+            Assert.AreEqual(8, state.Capsules.Count);
+            foreach (var c in state.Capsules) Assert.AreEqual(StarterLand, c.SpawnTick, "예고 때 넣지만 있는 것은 착지부터");
+            Assert.AreEqual(8, world.Capsules.All.Count, "월드 목록에도 같이 들어간다");
+            Assert.IsFalse(world.Capsules.IsAlive(state.Capsules[0].Id, StarterLand - 1));
+            Assert.IsTrue(world.Capsules.IsAlive(state.Capsules[0].Id, StarterLand));
+
+            system.Tick(StarterLand, Dt);
+            Assert.AreEqual(8, state.Capsules.Count, "첫 묶음은 한 번만");
         }
 
         [Test]
-        public void StartCapsules_RespectPillarAndSpacingAndFloor()
+        public void Starters_OnePerSpawnDirection_AndRespectPillars()
         {
             for (int seed = 0; seed < 30; seed++)
             {
                 Build(1, seed);
-                system.Tick(Start, Dt);
-                Assert.AreEqual(6, state.Capsules.Count, $"seed {seed}");
-                AssertPlacementRules(Start);
+                system.Tick(StarterLand - Warn, Dt);
+                Assert.AreEqual(8, state.Capsules.Count, $"seed {seed}");
+                for (int i = 0; i < 8; i++)
+                {
+                    var spawn = KnockbackSpawn.Position(i, 8, config.SpawnRadius, pillars.RotationDegrees);
+                    var p = state.Capsules[i].Position;
+                    Assert.LessOrEqual(Vector2.Angle(new Vector2(spawn.x, spawn.z), p), 12.1f, $"seed {seed} {i}번 방향");
+                    Assert.That(p.magnitude, Is.InRange(21f * 0.67f - 1e-3f, 21f * 0.86f + 1e-3f));
+                }
+                AssertPlacementRules(StarterLand);
+            }
+        }
+
+        [Test]
+        public void StarterCapsule_NeverEmptyAndOnlySpeedOrRange()
+        {
+            //  물결 캡슐이면 늘 꽝인 설정이라, 아이템이 나오면 첫 묶음 뽑기를 탄 것이다.
+            var alwaysEmpty = MakeConfig(1, emptyChance: 1f);
+            var seen = new HashSet<KnockbackItemKind>();
+            for (int seed = 0; seed < 40; seed++)
+            {
+                Build(1, seed);
+                system.Tick(StarterLand - Warn, Dt);
+                Assert.IsTrue(state.BreakCapsule(state.Capsules[0].Id, StarterLand, new System.Random(seed), alwaysEmpty, "s"));
+                Assert.AreEqual(1, state.Items.Count, "꽝이 없다");
+                seen.Add(state.Items[0].Kind);
+            }
+            CollectionAssert.AreEquivalent(new[] { KnockbackItemKind.Speed, KnockbackItemKind.Range }, seen);
+
+            system.Tick(Wave1Land - Warn, Dt);
+            int before = state.Items.Count;
+            Assert.IsTrue(state.BreakCapsule(state.Capsules[state.Capsules.Count - 1].Id, Wave1Land, new System.Random(1), alwaysEmpty, "s"));
+            Assert.AreEqual(before, state.Items.Count, "물결은 꽝이 있다");
+        }
+
+        [Test]
+        public void FallingCapsules_KeepSpacing()
+        {
+            //  원을 좁혀 물결이 서로 가까이 놓이게 한다. 아직 떨어지는 중인 것과도 떨어져야 한다.
+            for (int seed = 0; seed < 30; seed++)
+            {
+                Build(1, seed);
+                state.AddZoneStage(new ZoneStage(1, Start, Start + 300, Start + 900, Vector2.zero, 12f, new Vector2(4f, 0f), 4f, 0f));
+                //  이 물결보다 늦게 떨어질 것이 이미 정해져 있어도 그 자리는 피한다.
+                state.AddCapsule(new Vector2(4f, 0f), Wave1Land + 100);
+                int before = state.Capsules.Count;
+                system.Tick(Wave1Land - Warn, Dt);
+                Assert.Greater(state.Capsules.Count, before, "물결이 실제로 놓였다");
+                AssertPlacementRules(Wave1Land);
             }
         }
 
@@ -118,76 +169,50 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void Capsules_NotPlacedOnStandingBodies()
-        {
-            //  3 m 간격 격자로 몸을 깔아 두면 몸을 안 보는 배치는 거의 반드시 몸 위에 놓는다.
-            float clear = config.CapsuleRadius + 0.6f; // 몸 반지름
-            for (int seed = 0; seed < 10; seed++)
-            {
-                Build(1, seed);
-                var bodies = new List<Vector2>();
-                int n = 0;
-                for (float x = -30f; x <= 30f; x += 3f)
-                for (float z = -30f; z <= 30f; z += 3f)
-                {
-                    AddBody($"b{n++}", x, z);
-                    bodies.Add(new Vector2(x, z));
-                }
-                system.Tick(Start, Dt);
-                system.Tick(Wave1, Dt);
-                Assert.Greater(state.Capsules.Count, 0, $"seed {seed}: 빈자리는 있다");
-                foreach (var c in state.Capsules)
-                foreach (var b in bodies)
-                    Assert.GreaterOrEqual((c.Position - b).magnitude, clear - 1e-4f, $"seed {seed}: 몸 위에 놓지 않는다");
-            }
-        }
-
-        [Test]
         public void StartCapsules_SameSeedSamePlaces()
         {
             Build(1, 5);
-            system.Tick(Start, Dt);
+            system.Tick(StarterLand - Warn, Dt);
             var first = new List<Vector2>();
             foreach (var c in state.Capsules) first.Add(c.Position);
 
             Build(1, 5);
-            system.Tick(Start, Dt);
+            system.Tick(StarterLand - Warn, Dt);
+            Assert.AreEqual(8, first.Count);
             for (int i = 0; i < first.Count; i++) Assert.AreEqual(first[i], state.Capsules[i].Position);
         }
 
         [Test]
-        public void Waves_TwoEachAt20_35_50_65()
+        public void Waves_ThreeEachEveryTenSecondsUntil65()
         {
-            system.Tick(Start, Dt);
+            system.Tick(StarterLand - Warn, Dt);
             int baseCount = state.Capsules.Count;
 
-            system.Tick(Wave1 - 1, Dt);
+            system.Tick(Wave1Land - Warn - 1, Dt);
             Assert.AreEqual(baseCount, state.Capsules.Count);
-            system.Tick(Wave1, Dt);
-            Assert.AreEqual(baseCount + 2, state.Capsules.Count);
-            system.Tick(Wave1 + 1, Dt);
-            Assert.AreEqual(baseCount + 2, state.Capsules.Count, "한 물결은 한 번");
+            system.Tick(Wave1Land - Warn, Dt);
+            Assert.AreEqual(baseCount + 3, state.Capsules.Count);
+            system.Tick(Wave1Land - Warn + 1, Dt);
+            Assert.AreEqual(baseCount + 3, state.Capsules.Count, "한 물결은 한 번");
 
-            system.Tick(Start + 1750, Dt);
-            system.Tick(Start + 2500, Dt);
-            system.Tick(Wave4, Dt);
-            Assert.AreEqual(baseCount + 8, state.Capsules.Count);
-            Assert.AreEqual(Wave4 + 1, state.Capsules[state.Capsules.Count - 1].SpawnTick);
+            for (int w = 1; w < 6; w++) system.Tick(Wave1Land + w * 500 - Warn, Dt);
+            Assert.AreEqual(baseCount + 18, state.Capsules.Count);
+            Assert.AreEqual(Wave6Land, state.Capsules[state.Capsules.Count - 1].SpawnTick);
 
-            system.Tick(Wave4 + 750, Dt);
-            system.Tick(Wave4 + 2000, Dt);
-            Assert.AreEqual(baseCount + 8, state.Capsules.Count, "65초 뒤엔 더 없다");
+            system.Tick(Wave6Land + 500, Dt);
+            system.Tick(Wave6Land + 2000, Dt);
+            Assert.AreEqual(baseCount + 18, state.Capsules.Count, "65초 뒤엔 더 없다");
         }
 
         [Test]
         public void Waves_InsideRevealedNextCircle()
         {
-            system.Tick(Start, Dt);
+            system.Tick(StarterLand - Warn, Dt);
             var center = new Vector2(5f, 0f);
             state.AddZoneStage(new ZoneStage(1, Start, Start + 300, Start + 900, Vector2.zero, 12f, center, 4f, 0f));
             int before = state.Capsules.Count;
-            system.Tick(Wave1, Dt);
-            Assert.AreEqual(before + 2, state.Capsules.Count);
+            system.Tick(Wave1Land - Warn, Dt);
+            Assert.AreEqual(before + 3, state.Capsules.Count);
             for (int i = before; i < state.Capsules.Count; i++)
             {
                 Assert.LessOrEqual((state.Capsules[i].Position - center).magnitude, 4f, "다음 원 안");
@@ -199,8 +224,8 @@ namespace LOP.Tests
         {
             Build(0);
             system.Tick(Start, Dt);
-            system.Tick(Wave1, Dt);
-            system.Tick(Wave4, Dt);
+            system.Tick(Wave1Land, Dt);
+            system.Tick(Wave6Land, Dt);
             Assert.AreEqual(0, state.Capsules.Count);
             Assert.AreEqual(0, state.Version);
         }
@@ -452,7 +477,7 @@ namespace LOP.Tests
         [Test]
         public void StateVersionBumps_WhenCapsulesAndItemsChange()
         {
-            system.Tick(Start, Dt);
+            system.Tick(StarterLand - Warn, Dt);
             int v = state.Version;
             Assert.Greater(v, 0, "시작 캡슐이 생기면 판본이 오른다");
             var a = AddBody("a", 8f, 0f);

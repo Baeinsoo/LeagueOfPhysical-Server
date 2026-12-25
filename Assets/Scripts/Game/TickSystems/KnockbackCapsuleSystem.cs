@@ -4,7 +4,8 @@ using UnityEngine;
 namespace LOP
 {
     /// <summary>
-    /// 캡슐과 떨어진 아이템(서버 End 페이즈, 아이템 맵만). 출발 때 시작 캡슐을 세우고 일정마다 물결로 더 세운다.
+    /// 캡슐과 떨어진 아이템(서버 End 페이즈, 아이템 맵만). 빈 바닥에서 시작해 첫 묶음과 물결을 하늘에서 떨어뜨린다.
+    /// 착지 틱을 예고 시간만큼 먼저 장부에 넣어, 모두가 떨어지기 전에 자리를 안다.
     /// 아이템은 서 있는 가장 가까운 몸이 줍고, 12초가 지나거나 그 자리 칸이 무너지면 사라진다.
     /// 캡슐을 깨는 것은 탄 판정(KnockbackMatchState.BreakCapsule)이다.
     /// </summary>
@@ -17,12 +18,10 @@ namespace LOP
         private const float EdgeInset = 1.5f;
         private const float PillarClearance = 2f;
         private const float CapsuleClearance = 1.6f;
-        //  몸 반지름(0.6)에 여유를 더한 값. 몸 위에 놓으면 다음 틱 밀어내기가 몸을 순간 이동시킨다.
-        private const float BodyClearanceExtra = 0.7f;
-        private const float SpawnGapScale = 0.82f;
-        private const float CenterPairRadius = 5f;
-        private const int SpawnGapCount = 8;
-        private const int CenterPairCount = 2;
+        //  첫 묶음은 출발 자리 조금 안쪽에 방향마다 하나씩 둔다(출발 반지름 배수, 각도 흔들림).
+        private const float StarterNearScale = 0.67f;
+        private const float StarterFarScale = 0.86f;
+        private const float StarterJitterDegrees = 12f;
 
         private readonly KnockbackMatchState state;
         private readonly KnockbackConfig config;
@@ -31,9 +30,8 @@ namespace LOP
         private readonly System.Random random;
         private readonly KnockbackPillars pillars;
         private readonly List<Vector2> standingPillars = new List<Vector2>();
-        private readonly List<int> gapOrder = new List<int>();
 
-        private bool started;
+        private bool starterPlaced;
         private int wavesDone;
 
         public KnockbackCapsuleSystem(KnockbackMatchState state, KnockbackConfig config, KnockbackWorld world,
@@ -60,50 +58,41 @@ namespace LOP
                 return;
             }
 
-            if (started == false)
-            {
-                started = true;
-                PlaceStartCapsules(start);
-            }
+            PlaceStarters(tick, start);
             PlaceWaves(tick, start);
             TryPickUp(tick);
             RemoveGone(tick);
         }
 
-        private void PlaceStartCapsules(long tick)
+        private void PlaceStarters(long tick, long start)
+        {
+            long landTick = start + config.CapsuleStartTicks;
+            if (starterPlaced || tick < landTick - config.CapsuleDropWarnTicks)
+            {
+                return;
+            }
+            starterPlaced = true;
+            CollectPillars(landTick);
+            float rotation = pillars?.RotationDegrees ?? 0f;
+            for (int i = 0; i < config.CapsuleStartCount; i++)
+            {
+                for (int attempt = 0; attempt < PickTries; attempt++)
+                {
+                    float scale = Mathf.Lerp(StarterNearScale, StarterFarScale, (float)random.NextDouble());
+                    float jitter = Mathf.Lerp(-StarterJitterDegrees, StarterJitterDegrees, (float)random.NextDouble());
+                    var p = KnockbackSpawn.Position(i, config.CapsuleStartCount, config.SpawnRadius * scale, rotation + jitter);
+                    if (TryAdd(new Vector2(p.x, p.z), tick, landTick, starter: true))
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void CollectPillars(long tick)
         {
             standingPillars.Clear();
             pillars?.CollectStanding(tick, standingPillars);
-
-            int centerCount = System.Math.Min(CenterPairCount, config.CapsuleStartCount);
-            int gapCount = System.Math.Min(SpawnGapCount, config.CapsuleStartCount - centerCount);
-
-            //  이웃한 출발 자리 사이 여덟 곳을 섞어 앞에서부터 쓴다. 자리가 안 되면 다음 곳으로 넘어간다.
-            gapOrder.Clear();
-            for (int i = 0; i < SpawnGapCount; i++) gapOrder.Add(i);
-            for (int i = gapOrder.Count - 1; i > 0; i--)
-            {
-                int j = random.Next(i + 1);
-                (gapOrder[i], gapOrder[j]) = (gapOrder[j], gapOrder[i]);
-            }
-            float rotation = pillars?.RotationDegrees ?? 0f;
-            int placed = 0;
-            for (int i = 0; i < gapOrder.Count && placed < gapCount; i++)
-            {
-                var p = KnockbackSpawn.Position(gapOrder[i] * 2 + 1, SpawnGapCount * 2, config.SpawnRadius * SpawnGapScale, rotation);
-                if (TryAdd(new Vector2(p.x, p.z), tick))
-                {
-                    placed++;
-                }
-            }
-
-            //  가운데 쪽 둘은 맞은편이라, 한 곳이 막혀도 다른 한 곳은 놓는다.
-            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
-            var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (CenterPairRadius * config.ZoneRadiusScale);
-            for (int i = 0; i < centerCount; i++)
-            {
-                TryAdd(i == 0 ? dir : -dir, tick);
-            }
         }
 
         private void PlaceWaves(long tick, long start)
@@ -111,21 +100,20 @@ namespace LOP
             while (true)
             {
                 long waveTick = start + config.CapsuleWaveFirstTicks + (long)wavesDone * config.CapsuleWaveIntervalTicks;
-                if (waveTick > start + config.CapsuleWaveLastTicks || tick < waveTick)
+                if (waveTick > start + config.CapsuleWaveLastTicks || tick < waveTick - config.CapsuleDropWarnTicks)
                 {
                     return;
                 }
                 wavesDone++;
-                standingPillars.Clear();
-                pillars?.CollectStanding(waveTick, standingPillars);
+                CollectPillars(waveTick);
                 for (int i = 0; i < config.CapsuleWaveCount; i++)
                 {
-                    TryPlaceInCircle(waveTick);
+                    TryPlaceInCircle(tick, waveTick);
                 }
             }
         }
 
-        private void TryPlaceInCircle(long tick)
+        private void TryPlaceInCircle(long tick, long landTick)
         {
             //  다음 원이 공개돼 있으면 그 안에 둔다 — 곧 사라질 자리에 세우지 않는다.
             Vector2 center = Vector2.zero;
@@ -147,27 +135,27 @@ namespace LOP
                 float distance = reach * Mathf.Sqrt((float)random.NextDouble());
                 float angle = (float)random.NextDouble() * Mathf.PI * 2f;
                 var point = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
-                if (TryAdd(point, tick))
+                if (TryAdd(point, tick, landTick, starter: false))
                 {
                     return;
                 }
             }
         }
 
-        private bool TryAdd(Vector2 point, long tick)
+        private bool TryAdd(Vector2 point, long tick, long landTick, bool starter)
         {
-            if (CanPlace(point, tick) == false)
+            if (CanPlace(point, landTick) == false)
             {
                 return false;
             }
-            //  End 페이즈에 놓으니 이번 틱은 이미 지났다 — 다음 틱부터 있다(깨진 틱이 tick + 1인 것과 같은 이유).
-            state.AddCapsule(point, tick + 1);
+            //  End 페이즈에 놓으니 이번 틱은 이미 지났다 — 아무리 일러도 다음 틱부터 있다.
+            state.AddCapsule(point, System.Math.Max(landTick, tick + 1), starter);
             return true;
         }
 
-        private bool CanPlace(Vector2 point, long tick)
+        private bool CanPlace(Vector2 point, long landTick)
         {
-            if (world.Floor.IsSolid(point.x, point.y, tick) == false || WillCollapse(point))
+            if (world.Floor.IsSolid(point.x, point.y, landTick) == false || WillCollapse(point))
             {
                 return false;
             }
@@ -176,21 +164,10 @@ namespace LOP
             {
                 if ((pillar - point).sqrMagnitude < pillarSqr) return false;
             }
-            float bodyReach = config.CapsuleRadius + BodyClearanceExtra;
-            float bodySqr = bodyReach * bodyReach;
-            foreach (var id in state.Players)
-            {
-                if (state.EliminatedTick.ContainsKey(id) || registry.TryGet(id, out var entity) == false)
-                {
-                    continue;
-                }
-                var p = entity.Get<GameFramework.World.Transform>()?.Position;
-                if (p.HasValue && (new Vector2(p.Value.X, p.Value.Z) - point).sqrMagnitude < bodySqr) return false;
-            }
             float capsuleSqr = CapsuleClearance * CapsuleClearance;
             foreach (var capsule in state.Capsules)
             {
-                if (capsule.SpawnTick <= tick && tick < capsule.BrokenTick && (capsule.Position - point).sqrMagnitude < capsuleSqr) return false;
+                if (capsule.BrokenTick == KnockbackCapsules.Unbroken && (capsule.Position - point).sqrMagnitude < capsuleSqr) return false;
             }
             return true;
         }

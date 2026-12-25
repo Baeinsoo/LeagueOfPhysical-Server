@@ -32,6 +32,18 @@ namespace LOP
             return KnockbackItemKind.Shield;
         }
 
+        /// <summary>처음 떨어지는 캡슐. 꽝이 없고 속도·사거리만 나온다 — 첫 한 개의 운으로 화력이 갈리지 않게.</summary>
+        public static KnockbackItemKind RollStarter(System.Random rng, KnockbackConfig config)
+        {
+            int speed = System.Math.Max(0, config.ItemWeightSpeed);
+            int range = System.Math.Max(0, config.ItemWeightRange);
+            if (speed + range <= 0)
+            {
+                return KnockbackItemKind.None;
+            }
+            return rng.Next(speed + range) < speed ? KnockbackItemKind.Speed : KnockbackItemKind.Range;
+        }
+
         //  장착할 수 있나. 최대인 스탯, 찬 스킬 칸은 장착하지 못한다(그때는 게이지로 바뀐다).
         private static bool CanEquip(KnockbackLoadout loadout, KnockbackGun gun, KnockbackItemKind kind)
         {

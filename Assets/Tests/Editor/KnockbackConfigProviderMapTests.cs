@@ -39,6 +39,15 @@ namespace LOP.Tests
             return new KnockbackConfigProvider(RealMasterData(), store).Get();
         }
 
+        [TestCase(1, 8, TestName = "캐주얼은 봇을 채운다")]
+        [TestCase(2, 0, TestName = "랭크는 봇을 넣지 않는다")]
+        [TestCase(0, 8, TestName = "큐를 모르면 스위치대로")]
+        public void TestBotFill_ByQueue(int queueId, int expected)
+        {
+            var store = new FakeRoomDataStore { match = new Match { queueId = queueId } };
+            Assert.AreEqual(expected, new KnockbackConfigProvider(RealMasterData(), store).GetTestBotFill(() => 8).Read());
+        }
+
         [Test]
         public void 기본_원판_맵은_자기_id의_행을_읽는다()
         {

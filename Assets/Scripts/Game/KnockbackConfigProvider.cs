@@ -22,6 +22,15 @@ namespace LOP
             return row == null ? KnockbackMatchMode.Solo : new KnockbackMatchMode(row.TeamCount);
         }
 
+        /// <summary>시험용 봇 채우기 — 랭크 판에는 넣지 않는다. 봇이 하나라도 섞이면 판 전체가 연습이 되어 랭크 점수가 안 남는다.</summary>
+        public KnockbackTestBotFill GetTestBotFill(System.Func<int> read) => new KnockbackTestBotFill(() => IsRanked() ? 0 : read());
+
+        private bool IsRanked()
+        {
+            var queue = roomDataStore.match == null ? null : md.Tables.TbQueue.GetOrDefault(roomDataStore.match.queueId);
+            return queue != null && queue.HasVisibleRank;
+        }
+
         //  씬을 고를 때와 같은 출처를 쓴다 - 두 곳이 다른 라운드를 보면 맵과 설정이 어긋난다.
         private int CurrentMapId()
         {

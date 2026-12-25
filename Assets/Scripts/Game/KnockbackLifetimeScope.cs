@@ -22,7 +22,7 @@ namespace LOP
                 c.Resolve<GameFramework.World.IWorld>(),
                 c.Resolve<KnockbackConfig>(),
                 c.Resolve<EntitySpawner>().Despawn), Lifetime.Singleton);
-            builder.RegisterInstance(new KnockbackTestBotFill(KnockbackTestBots.ReadFillTo));
+            builder.Register(c => c.Resolve<KnockbackConfigProvider>().GetTestBotFill(KnockbackTestBots.ReadFillTo), Lifetime.Singleton);
             builder.Register<IGameRuleSystem, KnockbackRuleSystem>(Lifetime.Singleton);
 
             builder.Register(c => new KnockbackHitSystem(

@@ -4,7 +4,7 @@ using LOP.TriGrab.Brick;
 namespace LOP
 {
     /// <summary>
-    /// 장독 와장창 봇의 손발(서버 Begin 페이즈). 두뇌(<see cref="BrickBotBrain"/>)가 정한 틱이 되면 Fire + AimYaw(방향*90)를
+    /// 장독 와장창 봇의 손발(서버 Begin 페이즈). 두뇌(<see cref="BrickBotBrain"/>)가 정한 틱이 되면 Fire + AimYaw(<see cref="BrickAim"/>)를
     /// 사람 입력과 같은 길로 이번 틱 번호에 넣는다. 다음에 칠 틱은 친 결과가 반영된 뒤(다음 틱) 새로 정한다.
     /// </summary>
     public sealed class BrickWallBotSystem : GameFramework.Runner.ITickSystem
@@ -55,7 +55,7 @@ namespace LOP
                     if (tick >= nextStrike[id])
                     {
                         command.Fire = true;
-                        command.AimYaw = brain.ChooseDir(match.Sequence, player) * 90f;
+                        command.AimYaw = BrickAim.Yaw(brain.ChooseDir(match.Sequence, player), BrickAim.QuestionOf(player));
                         struck[id] = true;
                     }
                 }

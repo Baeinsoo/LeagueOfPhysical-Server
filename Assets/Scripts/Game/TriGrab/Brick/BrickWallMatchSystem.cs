@@ -4,7 +4,7 @@ namespace LOP
 {
     /// <summary>
     /// 장독 와장창 판 진행(서버 End 페이즈). 시작 틱이 되면 판을 열고, 이번 틱에 쏘기 입력(Fire)이 있는 몸마다
-    /// 한 번 치고, 판 엔진을 한 틱 굴린다. 입력의 AimYaw(방향*90도)가 왼쪽·오른쪽이다.
+    /// 한 번 치고, 판 엔진을 한 틱 굴린다. 입력의 AimYaw에 왼쪽·오른쪽과 무슨 문제를 보고 쳤는지가 함께 실린다(<see cref="BrickAim"/>).
     /// 늦게 닿은 입력도 <see cref="BrickConfig.LateSwipeTicks"/> 안이면 받는다. 콤보·기절은 누른 틱으로 재고
     /// 완주는 도착한 틱으로 적는다(이미 알린 순위를 뒤집지 않는다).
     /// </summary>
@@ -50,24 +50,24 @@ namespace LOP
                 if (buffer == null) continue;
                 player.InputTick = buffer.LastSeenTick;
 
-                //  늦게 닿은 입력(클라가 잠깐 멈춘 경우 등). 너무 늦은 것은 버린다. 이미 받은 것보다 뒤의 틱만 받으므로
-                //  누른 틱을 과거로 속여도 기절을 줄일 수 없다.
+                //  늦게 닿은 입력(클라가 잠깐 멈춘 경우 등). 너무 늦은 것은 버리고 상태를 곧장 다시 알린다(내 화면은 이미
+                //  깨뜨렸다). 이미 받은 것보다 뒤의 틱만 받는다. 누른 틱을 속여도 이득은 LateSwipeTicks(0.2초)까지다.
                 lastStrikeTick.TryGetValue(player.EntityId, out long last);
                 if (!lastStrikeTick.ContainsKey(player.EntityId)) last = long.MinValue;
                 foreach (var late in buffer.LateCommands)
                 {
                     if (late.Value.Fire == false) continue;
-                    if (tick - late.Key > BrickConfig.LateSwipeTicks || late.Key < match.StartTick) continue;
-                    if (late.Key <= last) continue;
+                    if (late.Key < match.StartTick || late.Key <= last) continue;
                     last = late.Key;
-                    match.TryStrike(player.EntityId, BrickWallSeats.DirFromYaw(late.Value.AimYaw), late.Key, tick);
+                    if (tick - late.Key > BrickConfig.LateSwipeTicks) match.Announce();
+                    else Strike(player, late.Value.AimYaw, late.Key, tick);
                 }
 
                 var input = buffer.Current;
                 if (input != null && input.Fire)
                 {
                     last = tick;
-                    match.TryStrike(player.EntityId, BrickWallSeats.DirFromYaw(input.AimYaw), tick, tick);
+                    Strike(player, input.AimYaw, tick, tick);
                 }
                 lastStrikeTick[player.EntityId] = last;
             }
@@ -78,5 +78,8 @@ namespace LOP
                 clock.OverSinceTick = tick;
             }
         }
+
+        private void Strike(BrickPlayer player, float yaw, long pressed, long arrived) =>
+            match.TryStrike(player.EntityId, BrickAim.DirOf(yaw), pressed, arrived, BrickAim.QuestionOf(yaw));
     }
 }

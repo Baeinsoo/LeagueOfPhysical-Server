@@ -302,7 +302,7 @@ namespace LOP.Tests
             var p = f.Match.Players[0];
             var entity = f.Registry.Get(p.EntityId);
             int answer = f.Match.Current(p).Answer;
-            entity.Get<InputBuffer>().Current = new InputCommand { Fire = true, AimYaw = answer * 90f };
+            entity.Get<InputBuffer>().Current = new InputCommand { Fire = true, AimYaw = Aim(p, answer) };
             system.Tick(5 + BrickConfig.IntroTicks + 1, 0.02f);
             Assert.AreEqual(1, p.Idx, "맞는 방향 쓸기는 한 칸 나아간다");
             entity.Get<InputBuffer>().Current = new InputCommand { Fire = false, AimYaw = 0f };
@@ -386,13 +386,13 @@ namespace LOP.Tests
             var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
             p.Idx = 6; p.Combo = 4; p.Charge = 4; p.FuseUntilTick = 100;
 
-            Send(buffer, 100, 100 + late, f.Match.Current(p).Answer);
+            Send(buffer, 100, 100 + late, Aim(p, f.Match.Current(p).Answer));
             system.Tick(100 + late, 0.02f);
             Assert.AreEqual((10, 5, 1), (p.Idx, p.Combo, p.Megas), "딱 식기 직전에 눌렀으니 네 층이 깨진다");
             Assert.AreEqual(100, p.LastTick);
 
             buffer.LateCommands.Clear();
-            Send(buffer, 120, 120 + late, 1 - f.Match.Current(p).Answer);
+            Send(buffer, 120, 120 + late, Aim(p, 1 - f.Match.Current(p).Answer));
             system.Tick(120 + late, 0.02f);
             Assert.AreEqual(120 + BrickConfig.StunTicks, p.StunUntilTick, "기절도 누른 틱부터 센다");
         }
@@ -404,14 +404,16 @@ namespace LOP.Tests
             var system = OpenedSystem(f);
             var p = f.Match.Players[0];
             p.Idx = f.Match.Height - 1;
-            Send(f.Registry.Get(p.EntityId).Get<InputBuffer>(), 100, 107, f.Match.Current(p).Answer);
+            Send(f.Registry.Get(p.EntityId).Get<InputBuffer>(), 100, 107, Aim(p, f.Match.Current(p).Answer));
             system.Tick(107, 0.02f);
             Assert.AreEqual(107, p.DoneTick, "이미 알린 순위가 뒤집히지 않게 완주는 도착한 틱");
         }
 
-        private static void Send(InputBuffer buffer, long pressed, long arrived, int dir)
+        private static float Aim(BrickPlayer p, int dir) => BrickAim.Yaw(dir, BrickAim.QuestionOf(p));
+
+        private static void Send(InputBuffer buffer, long pressed, long arrived, float yaw)
         {
-            var command = new InputCommand { Fire = true, AimYaw = dir * 90f };
+            var command = new InputCommand { Fire = true, AimYaw = yaw };
             buffer.Current = pressed == arrived ? command : null;
             if (pressed != arrived) buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(pressed, command));
             buffer.LastSeenTick = pressed;
@@ -433,10 +435,11 @@ namespace LOP.Tests
             var p = f.Match.Players[0];
             var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
             int remaining = f.Match.Remaining(p);
+            float yaw = Aim(p, f.Match.Current(p).Answer);
             for (long t = 20; t < 23; t++)
             {
                 buffer.LateCommands.Clear();
-                buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = f.Match.Current(p).Answer * 90f }));
+                buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = yaw }));
                 buffer.Current = null;
                 system.Tick(t, 0.02f);
             }
@@ -450,11 +453,11 @@ namespace LOP.Tests
             var system = OpenedSystem(f);
             var p = f.Match.Players[0];
             var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
-            int wrong = 1 - f.Match.Current(p).Answer;
+            float wrong = Aim(p, 1 - f.Match.Current(p).Answer);
             for (long t = 20; t < 23; t++)
             {
                 buffer.LateCommands.Clear();
-                buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = wrong * 90f }));
+                buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = wrong }));
                 buffer.Current = null;
                 system.Tick(t, 0.02f);
             }
@@ -470,12 +473,12 @@ namespace LOP.Tests
             var p = f.Match.Players[0];
             var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
             int remaining = f.Match.Remaining(p);
-            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = f.Match.Current(p).Answer * 90f }));
+            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(15, new InputCommand { Fire = true, AimYaw = Aim(p, f.Match.Current(p).Answer) }));
             system.Tick(20, 0.02f);
             Assert.AreEqual(remaining - 1, f.Match.Remaining(p));
 
             buffer.LateCommands.Clear();
-            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(14, new InputCommand { Fire = true, AimYaw = f.Match.Current(p).Answer * 90f }));
+            buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(14, new InputCommand { Fire = true, AimYaw = Aim(p, f.Match.Current(p).Answer) }));
             system.Tick(21, 0.02f);
             Assert.AreEqual(remaining - 1, f.Match.Remaining(p), "이미 15를 받은 뒤 온 14는 버린다");
         }
@@ -491,14 +494,14 @@ namespace LOP.Tests
             int remaining = f.Match.Remaining(p);
 
             //  틱 15 입력이 틱 20에 닿았다 — 지각 판정이 LateCommands로 옮긴다
-            ibs.Enqueue(buffer, 15, new InputCommand { SequenceNumber = 1, Fire = true, AimYaw = f.Match.Current(p).Answer * 90f });
+            ibs.Enqueue(buffer, 15, new InputCommand { SequenceNumber = 1, Fire = true, AimYaw = Aim(p, f.Match.Current(p).Answer) });
             ibs.PruneBefore(buffer, 20);
             buffer.Current = null;
             system.Tick(20, 0.02f);
             Assert.AreEqual(remaining - 1, f.Match.Remaining(p));
 
             //  같은 틱 15가 redundancy로 다시 실려 오면 Enqueue가 다시 받고(처리 시퀀스는 Consume 때만 오른다) 또 지각으로 나온다
-            ibs.Enqueue(buffer, 15, new InputCommand { SequenceNumber = 1, Fire = true, AimYaw = f.Match.Current(p).Answer * 90f });
+            ibs.Enqueue(buffer, 15, new InputCommand { SequenceNumber = 1, Fire = true, AimYaw = Aim(p, f.Match.Current(p).Answer) });
             ibs.PruneBefore(buffer, 21);
             buffer.Current = null;
             system.Tick(21, 0.02f);
@@ -516,12 +519,29 @@ namespace LOP.Tests
             var p = f.Match.Players[0];
             var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
             buffer.LateCommands.Add(new KeyValuePair<long, InputCommand>(
-                40 - BrickConfig.LateSwipeTicks - 1, new InputCommand { Fire = true, AimYaw = f.Match.Current(p).Answer * 90f }));
+                40 - BrickConfig.LateSwipeTicks - 1, new InputCommand { Fire = true, AimYaw = Aim(p, f.Match.Current(p).Answer) }));
             buffer.LastSeenTick = 39;
+            int version = f.Match.Version;
             system.Tick(40, 0.02f);
 
             Assert.AreEqual(0, p.Idx, "너무 늦은 쓸기는 버린다");
             Assert.AreEqual(39, p.InputTick, "버렸어도 본 것이다 - 클라가 예측을 거둔다");
+            Assert.Greater(f.Match.Version, version, "곧장 바로잡는 상태를 보낸다");
+        }
+
+        // 한 방이 오다 사라져 서버가 한 문제 뒤에 있다. 그다음 정답은 큰 장독 말고는 벌 없이 버려야 한다.
+        [Test]
+        public void MatchSystem_AnswerToAnotherQuestion_DroppedWithoutStun([Values(false, true)] bool late, [Values(0, 1)] int dir)
+        {
+            var f = BuildRule(0, "u1");
+            var system = OpenedSystem(f);
+            var p = f.Match.Players[0];
+            var ahead = new BrickPlayer { Idx = p.Idx + 1 };
+            int version = f.Match.Version;
+            Send(f.Registry.Get(p.EntityId).Get<InputBuffer>(), 100, late ? 105 : 100, Aim(ahead, dir));
+            system.Tick(late ? 105 : 100, 0.02f);
+            Assert.AreEqual((0, 0, 0L), (p.Idx, p.Miss, p.StunUntilTick));
+            Assert.Greater(f.Match.Version, version, "곧장 바로잡는 상태를 보낸다");
         }
 
         [Test]

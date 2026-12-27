@@ -1298,6 +1298,35 @@ namespace LOP.Tests
             }
         }
 
+        [Test]
+        public void 내가_먹은_사과_자리를_지난_내_다음_화살은_연속을_안_끊는다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a");
+                f.Archer("a", "user-a").Add(new ArcheryAim());
+                var apple = SlotOf(f, 2, 6);
+                long hit = HitSlot(f, "a", 2, 6, 10).hitTick;
+                f.World.IngestRemoteShot(ShotThroughMoving("a", hit, apple, hit + 1, 1.0f));
+                for (long t = hit + 1; t < hit + 80; t++) { f.System.Tick(t, TickInterval); }
+                Assert.AreEqual(2, HitSlot(f, "a", 2, 1, 100).streak);
+            }
+        }
+
+        [Test]
+        public void 끊긴_뒤에_도착한_먼저_쏜_화살은_연속을_다시_잇지_않는다()
+        {
+            var streaks = new ArcheryStreaks();
+            streaks.Hit("a", 0, 80);
+            streaks.Hit("a", 0, 90);
+            streaks.Break("a", 110);
+            Assert.AreEqual((1, 0), streaks.Hit("a", 0, 100));
+            Assert.AreEqual((1, 0), streaks.Hit("a", 0, 130));
+            Assert.AreEqual((2, 0), streaks.Hit("a", 0, 140));
+            Assert.AreEqual((3, 1), streaks.Hit("a", 0, 150));
+        }
+
         [TestCase(1.0f, 2.0f, 0)]    // 사과가 먼저 — 몸은 판정이 끝나 벌점이 없다
         [TestCase(2.0f, 1.0f, -4)]   // 몸이 먼저 — 벌점
         public void 같은_틱에_사과와_몸이_맞으면_먼저_닿은_쪽_순서대로다(float appleFrom, float bodyFrom, int bodyScore)

@@ -54,6 +54,50 @@ namespace LOP.Tests
             Assert.IsFalse(buffer.LastReceived.Fire, "받은 커맨드는 고치지 않는다 — 고치면 빈 틱을 메울 때 섞인다");
         }
 
+        private sealed class FakeSession : ISession
+        {
+            public string sessionId => "s";
+            public string userId => "u";
+            public bool isConnected => true;
+            public void Send<T>(T message, bool reliable = true) where T : IMessage { }
+            public IMessage Receive() => null;
+            public void Dispose() { }
+        }
+
+        private sealed class FakeClock : GameFramework.Runner.ITickUpdater
+        {
+            public event System.Action<long> onTick { add { } remove { } }
+            public long tick { get; set; }
+            public double interval => 0.02;
+            public double elapsedTime => 0;
+            public long processibleTick => 0;
+            public double deltaTime => interval;
+            public int catchUpCappedCount => 0;
+            public long maxTicksBehind => 0;
+            public bool isFaulted => false;
+            public long faultedTick => 0;
+            public void Run(long tick, double interval, double elapsedTime) { }
+            public void Stop() { }
+        }
+
+        [Test]
+        public void 받은_입력에_실린_발사_기록이_장부까지_간다()
+        {
+            var spawner = new EntitySpawner(null, registry, null, null, null, null, null);
+            var map = (Dictionary<string, string>)typeof(EntitySpawner)
+                .GetField("userEntityMap", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(spawner);
+            map["u"] = "body-1";
+            var handler = new GameInputMessageHandler(registry, inputs, late, spawner, null, new FakeClock { tick = 100 });
+            var message = new InputCommandToS { Tick = 100, LateFire = true };
+            message.RecentFires.Add(new FirePress { Tick = 97, AimYaw = 30f });
+
+            typeof(GameInputMessageHandler).GetMethod("OnInputCommandToS", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(handler, new object[] { new ClientMessage<InputCommandToS>(new FakeSession(), message) });
+
+            CollectionAssert.Contains(buffer.Fires.Pending, 97L);
+            Assert.AreEqual(30f, buffer.FireAims[97]);
+        }
+
         [Test]
         public void 커맨드가_유실된_틱에도_살린다()
         {

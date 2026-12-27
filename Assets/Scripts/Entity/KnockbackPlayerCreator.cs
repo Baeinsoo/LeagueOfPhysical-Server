@@ -44,7 +44,9 @@ namespace LOP
             {
                 worldEntity.Add(new GameFramework.World.Ownership(creationData.userId));
             }
-            worldEntity.Add(new InputBuffer());
+            //  발사는 한 번만 실리는 입력이라 늦게 오면 통째로 사라진다 — 8틱(0.16초) 안이면 살린다(spec 2026-12-27).
+            worldEntity.Add(new InputBuffer { LateFireWindow = KnockbackLateFire.WindowTicks });
+            worldEntity.Add(new OneShotReadiness());
             worldEntity.Add(new GameFramework.World.Simulated());
 
             // 클라와 같은 값이어야 예측이 안 어긋난다. 이 모양이 없으면 키네마틱 이동이 몸을 조용히 건너뛴다.

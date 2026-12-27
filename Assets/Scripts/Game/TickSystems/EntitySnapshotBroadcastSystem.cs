@@ -83,6 +83,7 @@ namespace LOP
                 var dash = worldEntity.Get<FlappyDash>();
                 snap.DashEndTick = FlappyTickDuration.EndTick(dash?.DashRemaining ?? 0f, tick, deltaTime);
                 snap.DashCharge = dash?.Charge ?? 0f;
+                snap.DiveTicks = dash?.DiveTicks ?? 0;
 
                 //  연속 날갯짓 수(spec 2026-10-27). 고비 보상이 이 수에서 나오므로 클라가 내 새 예측을 이 값으로 맞춘다.
                 //  개수라 끝 틱으로 바꾸지 않는다(ADR-0015는 줄어드는 시간 값의 관례다). 새가 아니면 0이 나가고 안 실린다.

@@ -72,6 +72,19 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 이어_떨어진_틱_수를_스냅에_싣는다()
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var bird = Body("bird-1");
+            bird.Add(new FlappyDash { DiveTicks = 23 });
+            registry.Add(bird);
+            registry.Add(Body("rock"));
+
+            Assert.AreEqual(23, SnapOf(registry, "bird-1").DiveTicks);
+            Assert.AreEqual(0, SnapOf(registry, "rock").DiveTicks);
+        }
+
+        [Test]
         public void 새_만드는_곳이_연속_칸을_붙인다()
         {
             var registry = new GameFramework.World.EntityRegistry();

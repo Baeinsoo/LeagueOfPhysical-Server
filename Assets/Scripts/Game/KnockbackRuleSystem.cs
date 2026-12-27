@@ -33,12 +33,15 @@ namespace LOP
         private readonly KnockbackMatchMode mode;
         private readonly KnockbackPillars pillars;
         private readonly IMatchSeed seed;
+        private readonly GameFramework.World.EntityRegistry entityRegistry;
         private readonly Dictionary<string, string> entityIdToUserId = new Dictionary<string, string>();
 
         public KnockbackRuleSystem(IRoomDataStore roomDataStore, EntitySpawner entitySpawner,
                                    KnockbackMatchState state, KnockbackConfig config, KnockbackTestBotFill fillTo = null,
-                                   KnockbackMatchMode mode = null, KnockbackPillars pillars = null, IMatchSeed seed = null)
+                                   KnockbackMatchMode mode = null, KnockbackPillars pillars = null, IMatchSeed seed = null,
+                                   GameFramework.World.EntityRegistry entityRegistry = null)
         {
+            this.entityRegistry = entityRegistry;
             this.pillars = pillars;
             this.seed = seed;
             this.mode = mode ?? KnockbackMatchMode.Solo;
@@ -185,7 +188,23 @@ namespace LOP
                 outcome = DodgePlacements.Resolve(alive, eliminations);
             }
             outcome.practice = IsPractice(entityIdToUserId.Count - state.Bots.Count);
+            LogLateFires();
             return outcome;
+        }
+
+        //  늦게 온 발사를 판마다 남긴다 — 실기기 판에서 "사라질 뻔한 발사"가 얼마나 되는지 본다(플래피 [LateFlap]과 같은 모양).
+        private void LogLateFires()
+        {
+            if (entityRegistry == null) return;
+            foreach (var id in state.Players)
+            {
+                if (state.Bots.Contains(id)) continue;
+                var buffer = entityRegistry.Get(id)?.Get<InputBuffer>();
+                if (buffer != null && buffer.LateFireWindow > 0)
+                {
+                    UnityEngine.Debug.Log($"[LateFire] entity={id} fire[{buffer.Fires.Summary()}]");
+                }
+            }
         }
     }
 }

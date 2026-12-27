@@ -119,6 +119,13 @@ namespace LOP
                     snap.KnockbackNextReloadTick = knockbackGun.NextReloadTick;
                     snap.KnockbackCooldownEndTick = knockbackGun.CooldownEndTick;
                     snap.KnockbackSkill = (int)knockbackGun.Skill;
+                    //  내 발사마다 서버가 어떻게 했나(spec 2026-12-27 §3). 클라가 아직 모르는 것·거절된 것을 이걸로 가른다.
+                    if (inputBuffer != null && inputBuffer.LateFireWindow > 0)
+                    {
+                        snap.FireSettledBits = inputBuffer.Fires.SettledBits(tick);
+                        snap.FireShotBits = knockbackGun.FiredBits(tick);
+                        snap.LateFireAcks = true;
+                    }
                 }
 
                 //  스탯·게이지는 클라 예측과 비교해 갈리면 되감는다. 아이템 없는 맵의 몸은 컴포넌트가 없어 0이다.

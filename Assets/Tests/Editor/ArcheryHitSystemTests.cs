@@ -1092,5 +1092,243 @@ namespace LOP.Tests
                 Assert.IsFalse(f.WaveState.IsConsumed(pinata.SlotIndex));
             }
         }
+
+        // ── 과녁 팡팡: 연속 명중·황금 타임·사과맨 ──
+
+        static ArcheryConfig PangpangConfig()
+        {
+            var baseline = CatapultConfig();
+            return new ArcheryConfig(
+                wavePeriodTicks: 0, minTargets: 0, maxTargets: 0,
+                spawnRadius: 16f, spawnMinY: 3.5f, spawnMaxY: 13f, minSeparation: 0f,
+                trapRatioMin: 0f, trapRatioMax: 0f,
+                shakeFreeSeconds: 0f, shakeRampSeconds: 2.5f, shakeMaxDegrees: 0f,
+                riseHeightMin: 0.5f, riseHeightMax: 1.5f, staggerTicks: 0, restTicks: 0,
+                kinds: baseline.Kinds, courseKind: ArcheryCourseKind.Catapult,
+                arrowMinSpeedMps: 90f, arrowMaxSpeedMps: 180f, catapult: baseline.Catapult,
+                appleMan: new ArcheryAppleMan(
+                    new ArcheryTargetKind(0.4f, 5, 0, false, ArcheryTargetShape.Sphere, null, id: 23, distanceMinM: 30f, distanceMaxM: 36f),
+                    new ArcheryTargetKind(0.65f, -4, 0, true, ArcheryTargetShape.Sphere, null, id: 24, distanceMinM: 30f, distanceMaxM: 36f,
+                                          stunTicks: 100,
+                                          motion: new ArcheryCatapultMotion(heightMinM: 2f, heightMaxM: 2f, spawnSideMinM: 1f,
+                                                                            spawnSideMaxM: 4f, lifeTicks: 150))));
+        }
+
+        static ArcheryTargetHitEvent LastHit(Fixture f)
+        {
+            ArcheryTargetHitEvent last = null;
+            foreach (var e in f.World.EventBuffer.Snapshot) { if (e is ArcheryTargetHitEvent h) { last = h; } }
+            return last;
+        }
+
+        static ArcheryTarget SlotOf(Fixture f, int volley, int slot)
+        {
+            foreach (var t in f.TargetsOfWave(volley)) { if (t.SlotIndex == slot) { return t; } }
+            Assert.Fail($"무리 {volley}에 {slot}번 자리가 없다");
+            return default;
+        }
+
+        //  그 무리의 그 자리를 발사 뒤 after틱에 맞힌다.
+        static ArcheryTargetHitEvent HitSlot(Fixture f, string shooter, int volley, int slot, int after)
+        {
+            var target = SlotOf(f, volley, slot);
+            long hit = target.SpawnTick + after;
+            f.System.Tick(target.SpawnTick, TickInterval);
+            f.World.IngestRemoteShot(ShotThroughMoving(shooter, hit - 1, target, hit, 1.0f));
+            f.System.Tick(hit, TickInterval);
+            var last = LastHit(f);
+            Assert.AreEqual(hit, last.hitTick, $"무리 {volley} 자리 {slot}을 못 맞혔다 — 종류 {target.KindId}, 먹힌 자리 {f.WaveState.ConsumedMask}, 끝 {target.LifetimeSeconds}");
+            return last;
+        }
+
+        //  하늘로 쏜 화살. 과녁이 설 수 있는 거리를 한 틱에 지난다.
+        static void MissAt(Fixture f, string shooter, long fireTick)
+        {
+            f.World.IngestRemoteShot(new ArcheryShot(shooter, fireTick, new Vector3(0f, 200f, 0f), new Vector3(0f, 0f, 5000f)));
+            f.System.Tick(fireTick + 1, TickInterval);
+        }
+
+        static Fixture Pangpang(RangeScene scene, params string[] owners)
+            => Build(StartTick, PangpangConfig(), owners, () => scene.Layout);
+
+        [Test]
+        public void 세_번_이어_맞히면_1점을_더_받고_라운드에_두_번까지다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a");
+                f.Archer("a", "user-a");
+                int expected = 0, bonuses = 0;
+                //  첫 라운드 무리 0~5(사과맨 무리 2 포함)의 짝을 하나씩 두 번 — 모두 열두 번.
+                for (int v = 0; v < 6; v++)
+                {
+                    for (int slot = 0; slot < 2; slot++)
+                    {
+                        var e = HitSlot(f, "a", v, slot, 3 + slot * 4);
+                        Assert.AreEqual(v * 2 + slot + 1, e.streak);
+                        expected += e.points + e.bonusPoints;
+                        bonuses += e.bonusPoints;
+                        Assert.AreEqual(e.streak == 3 || e.streak == 6 ? 1 : 0, e.bonusPoints);
+                    }
+                }
+                Assert.AreEqual(2, bonuses);
+                Assert.AreEqual(expected, f.ScoreOf("a"));
+                Assert.AreEqual(1, HitSlot(f, "a", 6, 0, 3).streak, "라운드가 바뀌면 새로 센다");
+            }
+        }
+
+        [Test]
+        public void 빗나가면_연속이_끊긴다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a");
+                f.Archer("a", "user-a");
+                Assert.AreEqual(1, HitSlot(f, "a", 0, 0, 3).streak);
+                Assert.AreEqual(2, HitSlot(f, "a", 0, 1, 7).streak);
+                MissAt(f, "a", SlotOf(f, 0, 0).SpawnTick + 20);
+                Assert.AreEqual(1, HitSlot(f, "a", 1, 0, 3).streak);
+            }
+        }
+
+        [Test]
+        public void 나중에_쏜_화살이_먼저_맞은_뒤_앞_화살이_빗나가면_나중_것만_남는다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a");
+                f.Archer("a", "user-a");
+                Assert.AreEqual(1, HitSlot(f, "a", 0, 0, 3).streak);
+                long miss = SlotOf(f, 0, 0).SpawnTick + 4;
+                //  느린 화살 — 다음 명중보다 늦게 과녁 거리를 지난다(초속 200 m, 약 16틱).
+                f.World.IngestRemoteShot(new ArcheryShot("a", miss, new Vector3(0f, 200f, 0f), new Vector3(0f, 0f, 200f)));
+                Assert.AreEqual(2, HitSlot(f, "a", 0, 1, 8).streak);
+                for (long t = miss + 5; t < miss + 40; t++) { f.System.Tick(t, TickInterval); }
+                Assert.AreEqual(2, HitSlot(f, "a", 1, 0, 3).streak, "빗나간 화살보다 나중에 쏜 명중은 살아 있어야 한다");
+            }
+        }
+
+        [Test]
+        public void 남이_먼저_가져간_과녁을_지나간_화살은_연속을_안_끊는다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a", "user-b");
+                f.Archer("a", "user-a");
+                f.Archer("b", "user-b");
+                HitSlot(f, "a", 0, 0, 3);
+                //  짝이 멀리 떨어진 무리를 고른다 — 가까우면 화살이 옆 짝을 맞힌다.
+                int v = 1;
+                while (Mathf.Abs(SlotOf(f, v, 0).Origin.x) < 5f) { v++; }
+                Assert.Less(v, 6, "첫 라운드 안에 그런 무리가 있어야 한다");
+                var target = SlotOf(f, v, 0);
+                long hit = target.SpawnTick + 3;
+                HitSlot(f, "b", v, 0, 3);
+                //  b가 가져간 바로 다음 틱에 같은 자리를 지나 멀리 날아간다.
+                f.World.IngestRemoteShot(ShotThroughMoving("a", hit, target, hit + 1, 1.0f));
+                for (long t = hit + 1; t < hit + 80; t++) { f.System.Tick(t, TickInterval); }
+                Assert.AreEqual(2, HitSlot(f, "a", v, 1, 90).streak);
+            }
+        }
+
+        [Test]
+        public void 금지물을_맞히면_연속이_끊긴다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a");
+                f.Archer("a", "user-a").Add(new ArcheryAim());
+                int volley = -1;
+                for (int v = 0; v < 6 && volley < 0; v++)
+                {
+                    foreach (var t in f.TargetsOfWave(v)) { if (t.IsTrap && t.StaysOnHit == false) { volley = v; } }
+                }
+                Assert.GreaterOrEqual(volley, 0, "첫 라운드에 금지물이 없다 — 씨앗을 바꿀 것");
+                Assert.AreEqual(1, HitSlot(f, "a", volley, 0, 3).streak);
+                Assert.AreEqual(0, HitSlot(f, "a", volley, ArcheryCatapultGenerator.TrapSlot, 8).streak);
+                Assert.AreEqual(1, HitSlot(f, "a", volley, 1, 13).streak);
+            }
+        }
+
+        [Test]
+        public void 사과맨의_몸을_맞히면_벌점이지만_계속_걷고_사과는_남이_가져갈_수_있다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a", "user-b");
+                f.Archer("a", "user-a").Add(new ArcheryAim());
+                f.Archer("b", "user-b").Add(new ArcheryAim());
+                var body = HitSlot(f, "a", 2, 7, 10);
+                Assert.AreEqual(-4, body.points);
+                Assert.AreEqual(body.hitTick + 100, body.stunUntilTick);
+                Assert.IsFalse(f.WaveState.IsConsumed(7));
+                Assert.AreEqual(-4, HitSlot(f, "b", 2, 7, 20).points, "몸은 또 맞을 수 있다");
+
+                var apple = HitSlot(f, "b", 2, 6, 30);
+                Assert.AreEqual(5, apple.points);
+                Assert.AreEqual(1, apple.streak);
+                Assert.IsTrue(f.WaveState.IsConsumed(6));
+                Assert.IsTrue(f.WaveState.IsConsumed(7), "사과가 먹히면 몸의 판정도 끝난다");
+            }
+        }
+
+        [Test]
+        public void 사과가_먹힌_뒤_몸에_닿은_화살은_벌점도_연속_끊김도_없다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a", "user-b");
+                f.Archer("a", "user-a").Add(new ArcheryAim());
+                f.Archer("b", "user-b").Add(new ArcheryAim());
+                HitSlot(f, "a", 2, 0, 3);
+                var body = SlotOf(f, 2, 7);
+                long hit = HitSlot(f, "b", 2, 6, 10).hitTick;
+                int before = f.HitEventCount();
+                f.World.IngestRemoteShot(ShotThroughMoving("a", hit, body, hit + 1, 1.0f));
+                for (long t = hit + 1; t < hit + 80; t++) { f.System.Tick(t, TickInterval); }
+                Assert.AreEqual(before, f.HitEventCount());
+                Assert.AreEqual(2, HitSlot(f, "a", 2, 1, 100).streak);
+            }
+        }
+
+        [TestCase(1.0f, 2.0f, 0)]    // 사과가 먼저 — 몸은 판정이 끝나 벌점이 없다
+        [TestCase(2.0f, 1.0f, -4)]   // 몸이 먼저 — 벌점
+        public void 같은_틱에_사과와_몸이_맞으면_먼저_닿은_쪽_순서대로다(float appleFrom, float bodyFrom, int bodyScore)
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a", "user-b");
+                f.Archer("a", "user-a").Add(new ArcheryAim());
+                f.Archer("b", "user-b").Add(new ArcheryAim());
+                var apple = SlotOf(f, 2, 6);
+                long hit = apple.SpawnTick + 10;
+                f.World.IngestRemoteShot(ShotThroughMoving("a", hit - 1, SlotOf(f, 2, 7), hit, bodyFrom));
+                f.World.IngestRemoteShot(ShotThroughMoving("b", hit - 1, apple, hit, appleFrom));
+                f.System.Tick(hit, TickInterval);
+                Assert.AreEqual(5, f.ScoreOf("b"));
+                Assert.AreEqual(bodyScore, f.ScoreOf("a"));
+            }
+        }
+
+        [Test]
+        public void 황금_타임에는_일반_과녁이_두_배다()
+        {
+            var scene = new RangeScene(1, 12f);
+            using (scene)
+            {
+                var f = Pangpang(scene, "user-a");
+                f.Archer("a", "user-a");
+                Assert.AreEqual(SlotOf(f, 14, 0).Points, HitSlot(f, "a", 14, 0, 3).points);
+                Assert.AreEqual(SlotOf(f, 15, 0).Points * 2, HitSlot(f, "a", 15, 0, 3).points);
+            }
+        }
     }
 }

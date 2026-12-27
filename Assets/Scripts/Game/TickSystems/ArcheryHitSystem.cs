@@ -303,11 +303,11 @@ namespace LOP
         }
 
         //  이미 먹힌 과녁인데, 이 화살을 쏠 때는 아직 있다고 볼 만했나. 제가 먹은 것은 해당 없다 —
-        //  다만 사과맨의 몸은 사과를 누가 먹었든 판정이 끝난 것이라 늘 봐준다.
+        //  다만 사과맨(사과·몸)은 사과를 누가 먹었든 판정이 끝난 것이라 늘 봐준다.
         private bool WasRobbed(in ArcheryTarget target, in ArcheryShot shot)
         {
             return takenBy.TryGetValue(target.SlotIndex, out var by)
-                && (by.shooterId != shot.ShooterId || target.StaysOnHit)
+                && (by.shooterId != shot.ShooterId || target.StaysOnHit || target.LinkedSlot >= 0)
                 && shot.FireTick <= by.tick + RobbedGraceTicks;
         }
 

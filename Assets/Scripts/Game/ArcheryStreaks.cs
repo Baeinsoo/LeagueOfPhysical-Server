@@ -17,6 +17,7 @@ namespace LOP
         {
             public int Round = -1;
             public int Bonuses;
+            public long BrokenAt = -1;   // 연속을 끊은 화살 가운데 가장 나중에 쏜 틱
             public readonly List<long> HitFireTicks = new List<long>();
         }
 
@@ -26,6 +27,10 @@ namespace LOP
         public (int streak, int bonus) Hit(string shooterId, int round, long fireTick)
         {
             var run = Of(shooterId, round);
+            if (fireTick <= run.BrokenAt)
+            {
+                return (1, 0);   // 느린 화살이 이제야 맞았다 — 그 뒤에 쏜 화살이 이미 연속을 끊었다
+            }
             run.HitFireTicks.Add(fireTick);
             int streak = run.HitFireTicks.Count;
             if (streak % HitsPerBonus != 0 || run.Bonuses >= MaxBonusesPerRound)
@@ -39,10 +44,12 @@ namespace LOP
         /// <summary>그 틱에 쏜 화살이 빗나갔거나 벌점을 받았다 — 그 앞까지의 연속이 끝난다.</summary>
         public void Break(string shooterId, long fireTick)
         {
-            if (runs.TryGetValue(shooterId, out var run))
+            if (runs.TryGetValue(shooterId, out var run) == false)
             {
-                run.HitFireTicks.RemoveAll(t => t <= fireTick);
+                runs[shooterId] = run = new Run();
             }
+            run.HitFireTicks.RemoveAll(t => t <= fireTick);
+            run.BrokenAt = System.Math.Max(run.BrokenAt, fireTick);
         }
 
         private Run Of(string shooterId, int round)

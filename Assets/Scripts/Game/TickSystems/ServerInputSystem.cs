@@ -70,6 +70,10 @@ namespace LOP
                 {
                     lateOneShotSystem.Resolve(buffer, targetTick, worldEntity.Get<OneShotReadiness>());
                 }
+                if (buffer.LateFireWindow > 0)
+                {
+                    lateOneShotSystem.ResolveFire(worldEntity, buffer, targetTick);
+                }
             }
         }
     }

@@ -33,12 +33,16 @@ namespace LOP
         private readonly KnockbackMatchMode mode;
         private readonly KnockbackPillars pillars;
         private readonly IMatchSeed seed;
+        private readonly GameFramework.World.EntityRegistry entityRegistry;
         private readonly Dictionary<string, string> entityIdToUserId = new Dictionary<string, string>();
+        private readonly Dictionary<string, InputBuffer> humanInputs = new Dictionary<string, InputBuffer>();
 
         public KnockbackRuleSystem(IRoomDataStore roomDataStore, EntitySpawner entitySpawner,
                                    KnockbackMatchState state, KnockbackConfig config, KnockbackTestBotFill fillTo = null,
-                                   KnockbackMatchMode mode = null, KnockbackPillars pillars = null, IMatchSeed seed = null)
+                                   KnockbackMatchMode mode = null, KnockbackPillars pillars = null, IMatchSeed seed = null,
+                                   GameFramework.World.EntityRegistry entityRegistry = null)
         {
+            this.entityRegistry = entityRegistry;
             this.pillars = pillars;
             this.seed = seed;
             this.mode = mode ?? KnockbackMatchMode.Solo;
@@ -92,6 +96,9 @@ namespace LOP
                         ? new PlayerLook(null, MountedArcheryBots.DisplayNameFor(botNumber), 1)
                         : PlayerLookResolver.Resolve(roomDataStore.looks, userId, i),
                 });
+                //  떨어진 몸은 판이 끝나기 전에 치워진다 — 판 끝 기록에 쓸 입력 장부를 지금 잡아 둔다.
+                var input = isBot ? null : entityRegistry?.Get(entityId)?.Get<InputBuffer>();
+                if (input != null) humanInputs[entityId] = input;
             }
             //  팀을 채운 상태를 틱 0부터 보낸다 — 판본이 0이면 첫 원 공개(8초)까지 클라가 팀을 모른다.
             state.MarkChanged();
@@ -185,7 +192,20 @@ namespace LOP
                 outcome = DodgePlacements.Resolve(alive, eliminations);
             }
             outcome.practice = IsPractice(entityIdToUserId.Count - state.Bots.Count);
+            LogLateFires();
             return outcome;
+        }
+
+        //  늦게 온 발사를 판마다 남긴다 — 실기기 판에서 "사라질 뻔한 발사"가 얼마나 되는지 본다(플래피 [LateFlap]과 같은 모양).
+        private void LogLateFires()
+        {
+            foreach (var pair in humanInputs)
+            {
+                if (pair.Value.LateFireWindow > 0)
+                {
+                    UnityEngine.Debug.Log($"[LateFire] entity={pair.Key} fire[{pair.Value.Fires.Summary()}]");
+                }
+            }
         }
     }
 }

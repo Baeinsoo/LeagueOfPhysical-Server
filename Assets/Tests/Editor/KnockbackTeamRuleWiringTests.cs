@@ -61,7 +61,7 @@ namespace LOP.Tests
                 entityCreatedPublisher: new FakePublisher<EntityCreated>(),
                 entityDestroyedPublisher: new FakePublisher<EntityDestroyed>());
             var store = new FakeRoomDataStore { match = new Match { playerList = humans } };
-            f.Rule = new KnockbackRuleSystem(store, spawner, f.State, config, null, new KnockbackMatchMode(teamCount));
+            f.Rule = new KnockbackRuleSystem(store, spawner, f.State, config, null, new KnockbackMatchMode(teamCount), entityRegistry: f.Registry);
             f.Rule.Initialize();
             return f;
         }
@@ -73,6 +73,21 @@ namespace LOP.Tests
         }
 
         private static readonly string[] None = new string[0];
+
+        [Test]
+        public void 떨어져_치워진_사람의_늦은_발사_기록도_판_끝에_남는다()
+        {
+            var f = Build(0, "u1", "u2");
+            string fallen = f.State.Players[0];
+            f.Registry.Get(fallen).Get<InputBuffer>().Fires.Counts[(int)OneShotOutcome.Rescued] = 3;
+            f.Fall(fallen, 100);
+            f.Registry.Remove(fallen);
+            f.State.LastTick = 400;
+
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Log,
+                new System.Text.RegularExpressions.Regex($@"\[LateFire\] entity={fallen} .*3"));
+            f.Rule.ResolveOutcome();
+        }
 
         //  자리 순서대로 팀 1·2를 번갈아 받는다: u1·u3 = 팀 1, u2·u4 = 팀 2.
         [Test]

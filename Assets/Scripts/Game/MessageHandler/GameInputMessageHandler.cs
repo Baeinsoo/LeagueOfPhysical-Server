@@ -56,6 +56,7 @@ namespace LOP
             }
             lateOneShotSystem.NoteHistory(buffer, received.Message.Tick,
                 received.Message.JumpHistory, received.Message.DashHistory, serverTick);
+            NoteFires(lateOneShotSystem, buffer, received.Message, serverTick);
 
             foreach (var entry in received.Message.RecentInputs)
             {
@@ -63,6 +64,26 @@ namespace LOP
                 {
                     buffer.TimingTracker.RecordArrival((int)(tickUpdater.tick - entry.Tick));
                 }
+            }
+        }
+
+        //  옮겨진 탄을 그릴 줄 모르는 옛 앱의 발사는 기억하지 않는다 — 그러면 늦은 것은 지금까지처럼 버려진다(spec 2026-12-27 §2).
+        public static void NoteFires(LateOneShotSystem lateOneShotSystem, InputBuffer buffer, InputCommandToS message, long serverTick)
+        {
+            if (message.LateFire == false)
+            {
+                return;
+            }
+            foreach (var entry in message.RecentInputs)
+            {
+                if (entry.InputCommand.Fire)
+                {
+                    lateOneShotSystem.NoteFire(buffer, entry.Tick, entry.InputCommand.AimYaw, serverTick);
+                }
+            }
+            foreach (var press in message.RecentFires)
+            {
+                lateOneShotSystem.NoteFire(buffer, press.Tick, press.AimYaw, serverTick);
             }
         }
 

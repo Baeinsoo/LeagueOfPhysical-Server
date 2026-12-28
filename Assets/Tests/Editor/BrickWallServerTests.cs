@@ -384,7 +384,7 @@ namespace LOP.Tests
             var system = OpenedSystem(f);
             var p = f.Match.Players[0];
             var buffer = f.Registry.Get(p.EntityId).Get<InputBuffer>();
-            p.Idx = 6; p.Combo = 4; p.Charge = 4; p.FuseUntilTick = 100;
+            p.Idx = 6; p.Combo = 4; p.Charge = BrickConfig.FullCharge; p.FuseUntilTick = 100;
 
             Send(buffer, 100, 100 + late, Aim(p, f.Match.Current(p).Answer));
             system.Tick(100 + late, 0.02f);

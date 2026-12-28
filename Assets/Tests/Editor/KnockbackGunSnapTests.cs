@@ -57,13 +57,16 @@ namespace LOP.Tests
         {
             var registry = new GameFramework.World.EntityRegistry();
             var body = Body("body-1");
-            body.Add(new KnockbackGun(3) { Ammo = 1, NextReloadTick = 140, CooldownEndTick = 113 });
+            body.Add(new KnockbackGun(3) { Ammo = 1, NextReloadTick = 140, CooldownEndTick = 113, RapidEndTick = 260 });
+            body.Add(new KnockbackLoadout { GloveLevel = 2 });
             registry.Add(body);
 
             var snap = SnapOf(registry, "body-1");
             Assert.AreEqual(1, snap.KnockbackAmmo);
             Assert.AreEqual(140, snap.KnockbackNextReloadTick);
             Assert.AreEqual(113, snap.KnockbackCooldownEndTick);
+            Assert.AreEqual(260, snap.KnockbackRapidEndTick);
+            Assert.AreEqual(2, snap.KnockbackGloveLevel);
         }
 
         [Test]

@@ -118,6 +118,7 @@ namespace LOP
                     Z = capsule.Position.y,
                     SpawnTick = capsule.SpawnTick,
                     BrokenTick = capsule.BrokenTick == KnockbackCapsules.Unbroken ? -1 : capsule.BrokenTick,
+                    ExpireTick = capsule.ExpireTick == KnockbackCapsules.Unbroken ? 0 : capsule.ExpireTick,
                 });
             }
             foreach (var item in state.Items)

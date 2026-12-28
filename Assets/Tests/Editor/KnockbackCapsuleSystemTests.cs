@@ -14,9 +14,9 @@ namespace LOP.Tests
         const long Wave1Land = Start + 750;
         const long Wave6Land = Start + 3250;
 
-        static KnockbackConfig MakeConfig(int itemsEnabled, float emptyChance = 0.2f) => new KnockbackConfig(120f, 6f, 10f, 32f, 2f, 0.5f, 5f, 21f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
+        static KnockbackConfig MakeConfig(int itemsEnabled, float emptyChance = 0.2f, float life = 0f) => new KnockbackConfig(120f, 6f, 10f, 32f, 2f, 0.5f, 5f, 21f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
             new List<MountedArcheryZoneStageConfig>(), pillars: new KnockbackPillarLayout(4, 13f, 0.5f, 2f),
-            itemsEnabled: itemsEnabled, zoneRadiusScale: 1.39f, capsuleEmptyChance: emptyChance);
+            itemsEnabled: itemsEnabled, zoneRadiusScale: 1.39f, capsuleEmptyChance: emptyChance, capsuleLifeSeconds: life);
 
         KnockbackConfig config;
         GameFramework.World.EntityRegistry registry;
@@ -25,9 +25,9 @@ namespace LOP.Tests
         KnockbackPillars pillars;
         KnockbackCapsuleSystem system;
 
-        void Build(int itemsEnabled = 1, int seed = 7)
+        void Build(int itemsEnabled = 1, int seed = 7, float life = 0f)
         {
-            config = MakeConfig(itemsEnabled);
+            config = MakeConfig(itemsEnabled, life: life);
             registry = new GameFramework.World.EntityRegistry();
             var floor = config.CreateFloor();
             world = new KnockbackWorld(registry, new GameFramework.World.WorldEventBuffer(), config.CreateMoveSystem(floor, null, 0), null,
@@ -452,6 +452,27 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 안_깬_캡슐은_착지_15초_뒤_사라지고_바닥에_쌓이지_않는다()
+        {
+            Build(life: 15f);
+            int most = 0;
+            var alive = new List<Vector2>();
+            for (long t = Start; t <= Wave6Land + 1000; t++)
+            {
+                system.Tick(t, Dt);
+                world.Capsules.CollectAliveCenters(t, alive);
+                most = System.Math.Max(most, alive.Count);
+            }
+            foreach (var capsule in state.Capsules) Assert.AreEqual(capsule.SpawnTick + 750, capsule.ExpireTick);
+            Assert.AreEqual(0, alive.Count, "마지막 물결도 15초 뒤엔 없다");
+            Assert.LessOrEqual(most, 11, "첫 묶음 8개와 첫 물결 3개가 겹칠 때가 가장 많다");
+
+            var first = state.Capsules[0];
+            Assert.IsFalse(state.BreakCapsule(first.Id, first.ExpireTick, new System.Random(1), config, "s"), "사라진 뒤엔 못 깬다");
+            Assert.AreEqual(first.ExpireTick, KnockbackStateBroadcastSystem.ToWire(state, registry).Capsules[0].ExpireTick);
+        }
+
+        [Test]
         public void Broadcast_IncludesCapsulesAndItems()
         {
             int a = state.AddCapsule(new Vector2(1f, 2f), 100);
@@ -467,6 +488,7 @@ namespace LOP.Tests
             Assert.AreEqual(301L, wire.Capsules[0].BrokenTick, "깨진 캡슐은 깨진 틱이 실린다");
             int last = wire.Capsules.Count - 1;
             Assert.AreEqual(-1L, wire.Capsules[1].BrokenTick, "안 깨진 건 -1");
+            Assert.AreEqual(0L, wire.Capsules[1].ExpireTick, "수명이 없으면 0");
             Assert.GreaterOrEqual(wire.Items.Count, 1);
             Assert.AreEqual((int)KnockbackItemKind.Bomb, wire.Items[0].Kind);
             Assert.AreEqual(-3f, wire.Items[0].X);

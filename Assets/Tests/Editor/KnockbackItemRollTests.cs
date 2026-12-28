@@ -29,6 +29,36 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 새_아이템_둘도_가중치대로_나온다()
+        {
+            var c = new KnockbackConfig(120f, 6f, 10f, 12f, 2f, 0.5f, 5f, 11f, 30f, 18f, 0.3f, 0.55f, 3, 0.95f, 0.26f, 1.2f, 12, 6f, 0.2f, 0.5f, 0.3f, 0.1f, 0.2f, 0.8f, 8f,
+                new List<MountedArcheryZoneStageConfig>(), itemsEnabled: 1, capsuleEmptyChance: 0f, itemWeightSpeed: 25, itemWeightRange: 25,
+                itemWeightGlove: 35, itemWeightRapid: 12);
+            var rng = new System.Random(77);
+            var counts = new int[10];
+            const int n = 10000;
+            for (int i = 0; i < n; i++) counts[(int)KnockbackItemRoll.Roll(rng, c)]++;
+            //  25·25·12·12·12·12·35·12 = 145
+            Assert.AreEqual(35 / 145.0, counts[(int)KnockbackItemKind.Glove] / (double)n, 0.03);
+            Assert.AreEqual(12 / 145.0, counts[(int)KnockbackItemKind.Rapid] / (double)n, 0.03);
+            Assert.AreEqual(12 / 145.0, counts[(int)KnockbackItemKind.Shield] / (double)n, 0.03);
+        }
+
+        [Test]
+        public void 왕주먹은_두_번까지_속사는_스킬_칸에()
+        {
+            var gun = new KnockbackGun(3);
+            var l = new KnockbackLoadout();
+            Assert.AreEqual(KnockbackTakeResult.Equipped, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Glove, C));
+            Assert.AreEqual(KnockbackTakeResult.Equipped, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Glove, C));
+            Assert.AreEqual(KnockbackTakeResult.ToGauge, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Glove, C));
+            Assert.AreEqual(2, l.GloveLevel);
+            Assert.AreEqual(KnockbackTakeResult.Equipped, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Rapid, C));
+            Assert.AreEqual(KnockbackSkill.Rapid, gun.Skill);
+            Assert.AreEqual(KnockbackTakeResult.ToGauge, KnockbackItemRoll.Take(l, gun, KnockbackItemKind.Bomb, C));
+        }
+
+        [Test]
         public void Roll_SameSeed_SameSequence()
         {
             var a = new System.Random(9);

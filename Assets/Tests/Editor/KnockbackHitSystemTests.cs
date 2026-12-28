@@ -69,6 +69,16 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 왕주먹_탄은_조금_더_민다()
+        {
+            world.RemoveShot("a", 10, 0);
+            world.Shots.Add(new KnockbackShot("a", 10, new UnityEngine.Vector2(0f, 0f), new UnityEngine.Vector2(1f, 0f), glove: 2));
+            system.Tick(14, Dt);
+            //  보통 8.4 = (6 + 12 × 0.2) — 두 단계면 10% 세다.
+            Assert.AreEqual(8.4f * 1.1f, registry.Get("b").Get<GameFramework.World.Velocity>().Linear.X, 1e-3f);
+        }
+
+        [Test]
         public void 맞으면_쏜_사람이_막타_크레딧에_기록된다()
         {
             system.Tick(14, Dt);

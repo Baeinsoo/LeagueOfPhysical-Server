@@ -119,6 +119,7 @@ namespace LOP
                     snap.KnockbackNextReloadTick = knockbackGun.NextReloadTick;
                     snap.KnockbackCooldownEndTick = knockbackGun.CooldownEndTick;
                     snap.KnockbackSkill = (int)knockbackGun.Skill;
+                    snap.KnockbackRapidEndTick = knockbackGun.RapidEndTick;
                     //  내 발사마다 서버가 어떻게 했나(spec 2026-12-27 §3). 클라가 아직 모르는 것·거절된 것을 이걸로 가른다.
                     if (inputBuffer != null && inputBuffer.LateFireWindow > 0)
                     {
@@ -135,6 +136,7 @@ namespace LOP
                     snap.KnockbackSpeedLevel = knockbackLoadout.SpeedLevel;
                     snap.KnockbackRangeLevel = knockbackLoadout.RangeLevel;
                     snap.KnockbackAmmoBonus = knockbackLoadout.AmmoBonus;
+                    snap.KnockbackGloveLevel = knockbackLoadout.GloveLevel;
                     snap.KnockbackSuperGauge = knockbackLoadout.SuperGauge;
                 }
 

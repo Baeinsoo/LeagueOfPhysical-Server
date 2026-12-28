@@ -5,7 +5,7 @@ using UnityEngine;
 namespace LOP
 {
     /// <summary>
-    /// 벽 허물기 룰(서버). 참가자(사람 + 부족하면 봇)를 둥근 자리에 세우고 판 엔진에 등록한다.
+    /// 장독 와장창 룰(서버). 참가자(사람 + 부족하면 봇)를 둥근 자리에 세우고 판 엔진에 등록한다.
     /// 판은 엔진이 Over가 된 뒤 여운이 지나면 끝나고, 등수는 엔진의 Placements(완주 틱 순, 미완주는 남은 수 순)다.
     /// </summary>
     public class BrickWallRuleSystem : IGameRuleSystem, ISettledResults

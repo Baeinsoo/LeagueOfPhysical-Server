@@ -1,7 +1,7 @@
 namespace LOP
 {
     /// <summary>
-    /// 벽 허물기에서는 모두 제자리다 — 모든 몸의 이동 입력을 서버에서 0으로 만든다(서버 Begin 페이즈).
+    /// 장독 와장창에서는 모두 제자리다 — 모든 몸의 이동 입력을 서버에서 0으로 만든다(서버 Begin 페이즈).
     /// 입력 확정(ServerInputSystem)보다 앞이라 버퍼의 이번 틱 커맨드를 고쳐 둔다. 쏘기(Fire)·시퀀스 번호는 그대로.
     /// </summary>
     public sealed class BrickWallMoveGateSystem : GameFramework.Runner.ITickSystem

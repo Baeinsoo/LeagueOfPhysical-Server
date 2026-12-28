@@ -4,8 +4,8 @@ using LOP.TriGrab.Brick;
 namespace LOP
 {
     /// <summary>
-    /// 벽 허물기 봇의 손발(서버 Begin 페이즈). 두뇌(<see cref="BrickBotBrain"/>)가 정한 틱이 되면 Fire + AimYaw(방향*90)를
-    /// 사람 입력과 같은 길로 이번 틱 번호에 넣는다. 다음 쓸기 틱은 쓸기 결과가 반영된 뒤(다음 틱) 새로 정한다.
+    /// 장독 와장창 봇의 손발(서버 Begin 페이즈). 두뇌(<see cref="BrickBotBrain"/>)가 정한 틱이 되면 Fire + AimYaw(<see cref="BrickAim"/>)를
+    /// 사람 입력과 같은 길로 이번 틱 번호에 넣는다. 다음에 칠 틱은 친 결과가 반영된 뒤(다음 틱) 새로 정한다.
     /// </summary>
     public sealed class BrickWallBotSystem : GameFramework.Runner.ITickSystem
     {
@@ -15,8 +15,8 @@ namespace LOP
         private readonly uint seedBase;
         private readonly System.Func<string, bool> isBot;
         private readonly Dictionary<string, BrickBotBrain> brains = new Dictionary<string, BrickBotBrain>();
-        private readonly Dictionary<string, long> nextSwipe = new Dictionary<string, long>();
-        private readonly Dictionary<string, bool> swiped = new Dictionary<string, bool>();
+        private readonly Dictionary<string, long> nextStrike = new Dictionary<string, long>();
+        private readonly Dictionary<string, bool> struck = new Dictionary<string, bool>();
         private readonly Dictionary<string, long> sequences = new Dictionary<string, long>();
 
         public BrickWallBotSystem(GameFramework.World.EntityRegistry registry, BrickMatch match,
@@ -46,19 +46,17 @@ namespace LOP
                         brain = new BrickBotBrain(unchecked(seedBase + (uint)brains.Count * 7919u));
                         brains[id] = brain;
                     }
-                    bool first = !nextSwipe.ContainsKey(id);
-                    if (first || swiped.TryGetValue(id, out var s) && s)
+                    bool first = !nextStrike.ContainsKey(id);
+                    if (first || struck.TryGetValue(id, out var s) && s)
                     {
-                        nextSwipe[id] = brain.NextSwipeTick(player, tick, first);
-                        swiped[id] = false;
+                        nextStrike[id] = brain.NextStrikeTick(match.Sequence, player, tick, first);
+                        struck[id] = false;
                     }
-                    // 기절 중에 쓰면 엔진이 무시하니 풀릴 때까지 기다린다.
-                    long due = System.Math.Max(nextSwipe[id], player.StunUntilTick);
-                    if (tick >= due)
+                    if (tick >= nextStrike[id])
                     {
                         command.Fire = true;
-                        command.AimYaw = brain.ChooseDir(player) * 90f;
-                        swiped[id] = true;
+                        command.AimYaw = BrickAim.Yaw(brain.ChooseDir(match.Sequence, player), BrickAim.QuestionOf(player));
+                        struck[id] = true;
                     }
                 }
                 sequences.TryGetValue(id, out long sequence);

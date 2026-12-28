@@ -111,13 +111,15 @@ namespace LOP
             }
             foreach (var capsule in state.Capsules)
             {
+                //  안 깨져도 사라지는 틱을 깨진 틱으로 싣는다 — ExpireTick을 모르는 옛 앱도 같은 틱에 치운다.
+                long goneTick = System.Math.Min(capsule.BrokenTick, capsule.ExpireTick);
                 message.Capsules.Add(new KnockbackCapsuleWire
                 {
                     Id = capsule.Id,
                     X = capsule.Position.x,
                     Z = capsule.Position.y,
                     SpawnTick = capsule.SpawnTick,
-                    BrokenTick = capsule.BrokenTick == KnockbackCapsules.Unbroken ? -1 : capsule.BrokenTick,
+                    BrokenTick = goneTick == KnockbackCapsules.Unbroken ? -1 : goneTick,
                     ExpireTick = capsule.ExpireTick == KnockbackCapsules.Unbroken ? 0 : capsule.ExpireTick,
                 });
             }

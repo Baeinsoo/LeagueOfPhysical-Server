@@ -470,6 +470,7 @@ namespace LOP.Tests
             var first = state.Capsules[0];
             Assert.IsFalse(state.BreakCapsule(first.Id, first.ExpireTick, new System.Random(1), config, "s"), "사라진 뒤엔 못 깬다");
             Assert.AreEqual(first.ExpireTick, KnockbackStateBroadcastSystem.ToWire(state, registry).Capsules[0].ExpireTick);
+            Assert.AreEqual(first.ExpireTick, KnockbackStateBroadcastSystem.ToWire(state, registry).Capsules[0].BrokenTick, "사라지는 때를 모르는 옛 앱도 같은 틱에 치운다");
         }
 
         [Test]

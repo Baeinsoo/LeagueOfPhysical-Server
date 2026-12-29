@@ -6,6 +6,7 @@ namespace LOP
     /// <summary>
     /// 캡슐과 떨어진 아이템(서버 End 페이즈, 아이템 맵만). 빈 바닥에서 시작해 첫 묶음과 물결을 하늘에서 떨어뜨린다.
     /// 착지 틱을 예고 시간만큼 먼저 장부에 넣어, 모두가 떨어지기 전에 자리를 안다.
+    /// 안 깬 캡슐은 착지 뒤 정해진 시간이 지나면 사라진다(바닥에 쌓이지 않게).
     /// 아이템은 서 있는 가장 가까운 몸이 줍고, 12초가 지나거나 그 자리 칸이 무너지면 사라진다.
     /// 캡슐을 깨는 것은 탄 판정(KnockbackMatchState.BreakCapsule)이다.
     /// </summary>
@@ -149,7 +150,8 @@ namespace LOP
                 return false;
             }
             //  End 페이즈에 놓으니 이번 틱은 이미 지났다 — 아무리 일러도 다음 틱부터 있다.
-            state.AddCapsule(point, System.Math.Max(landTick, tick + 1), starter);
+            long spawnTick = System.Math.Max(landTick, tick + 1);
+            state.AddCapsule(point, spawnTick, starter, config.CapsuleExpireTick(spawnTick));
             return true;
         }
 
@@ -167,7 +169,7 @@ namespace LOP
             float capsuleSqr = CapsuleClearance * CapsuleClearance;
             foreach (var capsule in state.Capsules)
             {
-                if (capsule.BrokenTick == KnockbackCapsules.Unbroken && (capsule.Position - point).sqrMagnitude < capsuleSqr) return false;
+                if (capsule.BrokenTick == KnockbackCapsules.Unbroken && landTick < capsule.ExpireTick && (capsule.Position - point).sqrMagnitude < capsuleSqr) return false;
             }
             return true;
         }

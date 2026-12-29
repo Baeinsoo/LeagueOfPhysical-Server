@@ -18,7 +18,9 @@ namespace LOP
             int bomb = System.Math.Max(0, config.ItemWeightBomb);
             int spread = System.Math.Max(0, config.ItemWeightSpread);
             int shield = System.Math.Max(0, config.ItemWeightShield);
-            int total = speed + range + ammo + bomb + spread + shield;
+            int glove = System.Math.Max(0, config.ItemWeightGlove);
+            int rapid = System.Math.Max(0, config.ItemWeightRapid);
+            int total = speed + range + ammo + bomb + spread + shield + glove + rapid;
             if (total <= 0)
             {
                 return KnockbackItemKind.None;
@@ -29,7 +31,9 @@ namespace LOP
             if ((pick -= ammo) < 0) return KnockbackItemKind.Ammo;
             if ((pick -= bomb) < 0) return KnockbackItemKind.Bomb;
             if ((pick -= spread) < 0) return KnockbackItemKind.Spread;
-            return KnockbackItemKind.Shield;
+            if ((pick -= shield) < 0) return KnockbackItemKind.Shield;
+            if ((pick -= glove) < 0) return KnockbackItemKind.Glove;
+            return KnockbackItemKind.Rapid;
         }
 
         /// <summary>처음 떨어지는 캡슐. 꽝이 없고 속도·사거리만 나온다 — 첫 한 개의 운으로 화력이 갈리지 않게.</summary>
@@ -52,9 +56,11 @@ namespace LOP
                 case KnockbackItemKind.Speed: return loadout.SpeedLevel < KnockbackLoadout.MaxSpeedLevel;
                 case KnockbackItemKind.Range: return loadout.RangeLevel < KnockbackLoadout.MaxRangeLevel;
                 case KnockbackItemKind.Ammo: return loadout.AmmoBonus < KnockbackLoadout.MaxAmmoBonus;
+                case KnockbackItemKind.Glove: return loadout.GloveLevel < KnockbackLoadout.MaxGloveLevel;
                 case KnockbackItemKind.Bomb:
                 case KnockbackItemKind.Spread:
-                case KnockbackItemKind.Shield: return gun.Skill == KnockbackSkill.None;
+                case KnockbackItemKind.Shield:
+                case KnockbackItemKind.Rapid: return gun.Skill == KnockbackSkill.None;
                 default: return false;
             }
         }
@@ -77,6 +83,7 @@ namespace LOP
             {
                 case KnockbackItemKind.Speed: loadout.SpeedLevel++; break;
                 case KnockbackItemKind.Range: loadout.RangeLevel++; break;
+                case KnockbackItemKind.Glove: loadout.GloveLevel++; break;
                 case KnockbackItemKind.Ammo:
                     loadout.AmmoBonus++;
                     //  충전은 탄이 모자랄 때만 돈다 — 가득이던 칸이 늘면 한 발을 바로 채워 준다.
@@ -88,7 +95,8 @@ namespace LOP
                     break;
                 case KnockbackItemKind.Bomb:
                 case KnockbackItemKind.Spread:
-                case KnockbackItemKind.Shield: gun.Skill = KnockbackItemKinds.SkillOf(kind); break;
+                case KnockbackItemKind.Shield:
+                case KnockbackItemKind.Rapid: gun.Skill = KnockbackItemKinds.SkillOf(kind); break;
             }
         }
     }

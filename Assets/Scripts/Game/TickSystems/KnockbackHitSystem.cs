@@ -87,7 +87,7 @@ namespace LOP
         private Vector2 HitPoint(in KnockbackShot shot, Vector2 bodyPosition, long tick)
         {
             KnockbackHits.Segment(shot, tick, config, tickInterval, out var from, out var to);
-            KnockbackHitTest.SegmentHitsCircle(from, to, bodyPosition, config.HitRadius + config.ShotRadius, out float t);
+            KnockbackHitTest.SegmentHitsCircle(from, to, bodyPosition, config.HitRadius + config.ShotRadiusOf(shot), out float t);
             return Vector2.Lerp(from, to, t);
         }
 
@@ -95,7 +95,7 @@ namespace LOP
         private bool TryFindBombEnd(in KnockbackShot shot, long tick, out Vector2 at)
         {
             KnockbackHits.Segment(shot, tick, config, tickInterval, out var from, out var to);
-            float pillarReach = pillars.Radius + config.ShotRadius;
+            float pillarReach = pillars.Radius + config.ShotRadiusOf(shot);
             float nearest = float.MaxValue;
             for (int p = 0; p < standingPillars.Count; p++)
             {
@@ -217,7 +217,7 @@ namespace LOP
         private bool BlockedByPillar(in KnockbackShot shot, long tick)
         {
             KnockbackHits.Segment(shot, tick, config, tickInterval, out var from, out var to);
-            float reach = pillars.Radius + config.ShotRadius;
+            float reach = pillars.Radius + config.ShotRadiusOf(shot);
             for (int p = 0; p < standingPillars.Count; p++)
             {
                 if (KnockbackHitTest.SegmentHitsCircle(from, to, standingPillars[p], reach, out _))
@@ -310,7 +310,7 @@ namespace LOP
                     events.Add(new KnockbackShieldBlockEvent(victimId, shot.ShooterId, shot.FireTick, shot.Lane, shot.Direction));
                     continue;
                 }
-                KnockbackRules.ApplyHit(body, velocity, shot.Direction, tick, config, tickInterval);
+                KnockbackRules.ApplyHit(body, velocity, shot.Direction, tick, config, tickInterval, shot.Glove);
                 state.Credit.RecordShotHit(victimId, shot.ShooterId, tick);
                 events.Add(new KnockbackHitEvent(shot.ShooterId, shot.FireTick, victimId, shot.Direction, shot.Lane));
                 KnockbackSuperSystem.AddGauge(registry.Get(shot.ShooterId), config.SuperGainHit);

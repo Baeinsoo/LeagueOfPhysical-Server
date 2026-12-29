@@ -27,9 +27,12 @@ namespace LOP
         public readonly long BrokenTick;
         /// <summary>처음 떨어지는 묶음인가. 뽑기만 다르다.</summary>
         public readonly bool Starter;
+        /// <summary>안 깨도 이 틱부터 없다.</summary>
+        public readonly long ExpireTick;
 
-        public KnockbackCapsuleFact(int id, Vector2 position, long spawnTick, long brokenTick, bool starter)
+        public KnockbackCapsuleFact(int id, Vector2 position, long spawnTick, long brokenTick, bool starter, long expireTick)
         {
+            ExpireTick = expireTick;
             Id = id;
             Position = position;
             SpawnTick = spawnTick;
@@ -145,11 +148,11 @@ namespace LOP
         public IReadOnlyList<KnockbackDroppedItem> Items => items;
 
         /// <param name="spawnTick">바닥에 닿는 틱. 미리 넣으면 그때까지는 예고만 보인다.</param>
-        public int AddCapsule(Vector2 position, long spawnTick, bool starter = false)
+        public int AddCapsule(Vector2 position, long spawnTick, bool starter = false, long expireTick = KnockbackCapsules.Unbroken)
         {
             int id = nextCapsuleId++;
-            capsules.Add(new KnockbackCapsuleFact(id, position, spawnTick, KnockbackCapsules.Unbroken, starter));
-            worldCapsules?.Add(id, position, spawnTick);
+            capsules.Add(new KnockbackCapsuleFact(id, position, spawnTick, KnockbackCapsules.Unbroken, starter, expireTick));
+            worldCapsules?.Add(id, position, spawnTick, expireTick);
             MarkChanged();
             return id;
         }
@@ -157,18 +160,18 @@ namespace LOP
         /// <summary>
         /// 캡슐을 깬다. tick은 맞힌 틱이고, 깨진 틱은 tick + 1로 적는다 — 되감아 그 틱을 다시 셀 때
         /// 캡슐이 아직 막아야 해서다. 뽑기에서 아이템이 나오면 캡슐 자리에 tick + 1부터 줍게 떨어뜨린다.
-        /// 없는 번호이거나 이미 깨졌으면 false(같은 틱에 두 번 맞아도 아이템은 한 번).
+        /// 없는 번호이거나 이미 깨졌거나 시간이 다 됐으면 false(같은 틱에 두 번 맞아도 아이템은 한 번).
         /// </summary>
         public bool BreakCapsule(int id, long tick, System.Random rng, KnockbackConfig config, string breakerId)
         {
             int index = capsules.FindIndex(c => c.Id == id);
-            if (index < 0 || capsules[index].BrokenTick != KnockbackCapsules.Unbroken)
+            if (index < 0 || capsules[index].BrokenTick != KnockbackCapsules.Unbroken || tick >= capsules[index].ExpireTick)
             {
                 return false;
             }
             var capsule = capsules[index];
             long brokenTick = tick + 1;
-            capsules[index] = new KnockbackCapsuleFact(capsule.Id, capsule.Position, capsule.SpawnTick, brokenTick, capsule.Starter);
+            capsules[index] = new KnockbackCapsuleFact(capsule.Id, capsule.Position, capsule.SpawnTick, brokenTick, capsule.Starter, capsule.ExpireTick);
             worldCapsules?.SetBroken(id, brokenTick);
             pendingPickups.Add(new KnockbackPickupEvent(breakerId, KnockbackPickupSource.Capsule, 0, capsule.Position, capsule.Id));
 

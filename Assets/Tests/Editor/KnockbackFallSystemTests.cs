@@ -98,6 +98,7 @@ namespace LOP.Tests
             system = new KnockbackFallSystem(state, registry, world, WithLimit(limit), despawned.Add);
             var body = new KnockbackBody { DamagePercent = percent };
             registry.Get("1").Add(body);
+            AddRival("2");
             return body;
         }
 
@@ -113,6 +114,49 @@ namespace LOP.Tests
             Assert.AreEqual(43L, state.EliminatedTick["1"]);
             Assert.IsTrue(state.LimitOut.Contains("1"));
             Assert.AreEqual(1, despawned.Count);
+        }
+
+        KnockbackBody AddRival(string id)
+        {
+            var e = new GameFramework.World.Entity(id);
+            e.Add(new GameFramework.World.Transform());
+            var body = new KnockbackBody();
+            e.Add(body);
+            registry.Add(e);
+            state.Players.Add(id);
+            return body;
+        }
+
+        [Test]
+        public void 승부가_난_뒤에는_이긴_사람이_한계로_탈락하지_않는다()
+        {
+            DangerBody(320, 300);
+            state.Eliminate("2", 41);
+            system.Tick(42, 0.02f);
+            Assert.IsFalse(state.EliminatedTick.ContainsKey("1"));
+        }
+
+        [Test]
+        public void 팀전도_승부가_난_뒤에는_한계로_탈락하지_않는다()
+        {
+            DangerBody(320, 300);
+            AddRival("3");
+            state.TeamCount = 2;
+            state.Team["1"] = 1; state.Team["3"] = 1; state.Team["2"] = 2;
+            state.Eliminate("2", 41);
+            Assert.IsTrue(state.TeamDecided);
+            system.Tick(42, 0.02f);
+            Assert.IsFalse(state.EliminatedTick.ContainsKey("1"));
+        }
+
+        [Test]
+        public void 마지막_둘이_같은_틱에_한계에_닿으면_둘_다_탈락한다()
+        {
+            DangerBody(300, 300);
+            registry.Get("2").Get<KnockbackBody>().DamagePercent = 300;
+            system.Tick(42, 0.02f);
+            Assert.AreEqual(42L, state.EliminatedTick["1"]);
+            Assert.AreEqual(42L, state.EliminatedTick["2"]);
         }
 
         [Test]

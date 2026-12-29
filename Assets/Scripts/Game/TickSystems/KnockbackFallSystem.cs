@@ -31,6 +31,9 @@ namespace LOP
             {
                 return;
             }
+            //  승부가 난 뒤 판이 닫히기까지 몇 초 — 이긴 사람이 그사이 한계로 터지지 않게 한다.
+            //  둘이 같은 틱에 닿으면 둘 다 탈락해야 하니 틱을 시작할 때 한 번만 본다.
+            bool decided = state.TeamDecided || state.AliveCount() <= 1;
             foreach (var id in state.Players)
             {
                 if (state.EliminatedTick.ContainsKey(id))
@@ -45,7 +48,7 @@ namespace LOP
                     continue;
                 }
                 bool fell = entity.Get<GameFramework.World.Transform>().Position.Y < -config.FallDepth;
-                if (fell == false && ReachedLimit(entity) == false)
+                if (fell == false && (decided || ReachedLimit(entity) == false))
                 {
                     continue;
                 }

@@ -69,8 +69,7 @@ namespace LOP
                     c.Resolve<GameFramework.World.WorldEventBuffer>(),
                     c.Resolve<ArcheryCourse>(),
                     c.Resolve<ArcheryRoundLog>(),
-                    c.Resolve<ArcheryStandings>(),
-                    c.Resolve<PlayerPresence>());
+                    c.Resolve<ArcheryStandings>());
             }, Lifetime.Singleton);
             builder.Register<ArcheryStateBroadcastSystem>(Lifetime.Singleton);
 

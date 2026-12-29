@@ -15,6 +15,8 @@ namespace LOP
         private readonly Dictionary<string, long> leftOrder = new Dictionary<string, long>();
         private long nextOrder;
         private bool matchStarted;
+        //  승부가 난 순간 자리에 있던 사람. 아직이면 null.
+        private HashSet<string> thereAtDecision;
 
         /// <summary>바뀔 때마다 오른다 — 방송 시스템이 보고 클라에 다시 보낸다(판 도중 "연결 끊김" 표시).</summary>
         public int Version { get; private set; }
@@ -35,12 +37,24 @@ namespace LOP
             leftOrder.Clear();
             nextOrder = 0;
             matchStarted = false;
+            thereAtDecision = null;
             foreach (var userId in playerList)
             {
                 if (roster.Add(userId)) rosterOrder.Add(userId);
             }
             Version++;
         }
+
+        /// <summary>승부가 났다. 첫 번만 듣는다 — 그 뒤에 들어오거나 나가도 "그 순간 있던 사람"은 안 바뀐다.</summary>
+        public void MarkDecided()
+        {
+            if (thereAtDecision != null) return;
+            thereAtDecision = new HashSet<string>(joined);
+            thereAtDecision.ExceptWith(leftOrder.Keys);
+        }
+
+        /// <summary>승부가 난 순간 자리에 있었나. 승부가 아직이면 false.</summary>
+        public bool WasThereAtDecision(string userId) => thereAtDecision != null && thereAtDecision.Contains(userId);
 
         /// <summary>접속(재접속 포함). 나감 기록을 지운다 — 돌아온 사람은 평소대로 등수를 받는다.</summary>
         public void MarkJoined(string userId)

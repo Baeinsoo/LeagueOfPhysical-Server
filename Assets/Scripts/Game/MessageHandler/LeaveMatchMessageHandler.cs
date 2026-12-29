@@ -22,14 +22,16 @@ namespace LOP
         private readonly IRoomDataStore roomDataStore;
         private readonly IGameRuleSystem gameRuleSystem;
         private readonly IUserLocationReleaser releaser;
+        private readonly PlayerPresence presence;
 
         public LeaveMatchMessageHandler(ISubscriber<ClientMessage<LeaveMatchToS>> subscriber, IRoomDataStore roomDataStore,
-            IGameRuleSystem gameRuleSystem, IUserLocationReleaser releaser)
+            IGameRuleSystem gameRuleSystem, IUserLocationReleaser releaser, PlayerPresence presence)
         {
             this.subscriber = subscriber;
             this.roomDataStore = roomDataStore;
             this.gameRuleSystem = gameRuleSystem;
             this.releaser = releaser;
+            this.presence = presence;
         }
 
         protected override void Subscribe() => Track(subscriber.Subscribe(received => HandleAsync(received.Session).Forget()));
@@ -68,8 +70,8 @@ namespace LOP
                 reason = "참가자가 아니다";
                 return false;
             }
-            //  결과가 끝까지 안 정해지는 종목(점수제)은 나가기가 곧 기권이다 — 기권은 아직 없다.
-            if (gameRuleSystem is not ISettledResults settled || settled.IsResultSettled(userId) == false)
+            //  결과가 정해지기 전의 나가기는 기권이다 — 기권은 아직 없다.
+            if (MatchSettlement.IsSettled(gameRuleSystem, presence, userId) == false)
             {
                 reason = "결과가 아직 정해지지 않았다";
                 return false;

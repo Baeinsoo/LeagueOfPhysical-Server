@@ -73,6 +73,23 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 우승_장면에서_나가도_우승이다()
+        {
+            var st = TwoPlayers();
+            st.Eliminate("e2", "e1", 5);
+            Assert.AreEqual(1, MatchSettlementTests.PlaceAfterLeaving(RuleOf(st), MatchSettlementTests.Joined("u1", "u2"), "u1"));
+        }
+
+        [Test]
+        public void 승부가_나기_전에_나가면_꼴찌다()
+        {
+            var st = new MountedArcheryMatchState();
+            st.Add("e1", "u1", "a"); st.Add("e2", "u2", "b"); st.Add("e3", "u3", "c");
+            st.Eliminate("e3", "e1", 5);
+            Assert.AreEqual(3, MatchSettlementTests.PlaceAfterLeaving(RuleOf(st), MatchSettlementTests.Joined("u1", "u2", "u3"), "u1"));
+        }
+
+        [Test]
         public void ToWire는_살아_있으면_탈락틱_마이너스1()
         {
             var st = TwoPlayers();

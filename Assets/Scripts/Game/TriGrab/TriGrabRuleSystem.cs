@@ -8,7 +8,7 @@ namespace LOP
     /// 판은 엔진이 Over(라운드가 다 끝남)가 된 뒤 여운이 지나면 끝나고, 등수는 엔진의 Placements(점수 내림차순, 같은 점수는 공동)다.
     /// 점수·카드는 TriGrabMatchSystem이 매 틱 굴린다.
     /// </summary>
-    public class TriGrabRuleSystem : IGameRuleSystem, ISettledResults
+    public class TriGrabRuleSystem : IGameRuleSystem, IMatchDecision
     {
         private const string BodyCharacterCode = "character_001";
         /// <summary>엔진 상한(MatchCapTicks)에 카운트다운·여운을 더한 안전 상한. 러너가 이 시간이 지나면 강제로 끝낸다.</summary>
@@ -115,8 +115,8 @@ namespace LOP
 
         public void Deinitialize() { }
 
-        /// <summary>판이 끝난 뒤에만 결과가 정해진다 — 점수는 끝까지 바뀔 수 있다.</summary>
-        public bool IsResultSettled(string userId) => false;
+        /// <summary>점수는 끝까지 바뀔 수 있어 판이 끝나야 승부가 난다.</summary>
+        public bool IsDecided => clock.OverSinceTick >= 0;
 
         /// <summary>Over가 된 지 여운(EndGraceTicks)이 지났으면 끝. 상한은 MatchDurationTicks가 맡는다.</summary>
         public bool IsMatchOver => MatchOver(clock.OverSinceTick, clock.LastTick);

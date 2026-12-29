@@ -10,7 +10,7 @@ namespace LOP
     /// 등수는 <see cref="ArcheryScore"/>로 가린다 — 점수가 높은 사람이 앞이고 동점은 공동 순위다.
     /// 물풍선 양궁만은 끝까지 버틴 순서다(<see cref="ArcheryStandings"/>).
     /// </summary>
-    public class ArcheryRuleSystem : IGameRuleSystem, ISettledResults
+    public class ArcheryRuleSystem : IGameRuleSystem, ISettledResults, IMatchDecision
     {
         // 맵에 사대 마커가 없을 때만 쓰는 폴백. 원 둘레에 등간격으로 세운다.
         private const float FallbackRingRadius = 12f;
@@ -142,6 +142,8 @@ namespace LOP
             entityIdToUserId.Clear();
         }
 
+        public bool IsDecided => standings.DecidedTick.HasValue;
+
         /// <summary>
         /// 물풍선 양궁은 승부가 나고 그 장면(바늘·물벼락)이 다 보인 뒤에 끝난다. 다른 코스는 시간만으로 끝난다.
         /// </summary>
@@ -151,13 +153,9 @@ namespace LOP
         //  다음 과녁이 서기 직전에 끝낸다 — 끝난 판에 새 과녁이 잠깐 섰다 사라지지 않게.
         private const int EndBeforeNextTicks = 10;
 
-        /// <summary>떨어졌거나 승부가 난 사람은 결과가 정해졌다 — 구경하다 나가도 등수가 그대로다.</summary>
+        /// <summary>떨어진 사람은 결과가 정해졌다 — 구경하다 나가도 등수가 그대로다.</summary>
         public bool IsResultSettled(string userId)
         {
-            if (standings.WasThereAtDecision(userId))
-            {
-                return true;
-            }
             foreach (var pair in entityIdToUserId)
             {
                 if (pair.Value == userId) { return standings.IsOut(pair.Key); }

@@ -63,7 +63,7 @@ namespace LOP
             builder.RegisterEntryPoint<GameInfoMessageHandler>();
             builder.RegisterEntryPoint<GameEntityMessageHandler>();
             builder.RegisterEntryPoint<GameInputMessageHandler>();
-            //  결과가 정해진 사람의 나가기 — 종목과 무관하다(판정은 ISettledResults를 구현한 룰이 한다).
+            //  결과가 정해진 사람의 나가기 — 종목과 무관하다(판정은 MatchSettlement).
             builder.RegisterEntryPoint<LeaveMatchMessageHandler>();
             builder.Register<IUserLocationReleaser, LobbyUserLocationReleaser>(Lifetime.Singleton);
             builder.RegisterEntryPoint<EntityBinder>();   // 서버 뷰 스포너(EntityCreated/EntityDestroyed 반응)

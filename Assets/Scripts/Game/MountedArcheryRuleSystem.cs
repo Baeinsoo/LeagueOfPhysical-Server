@@ -8,7 +8,7 @@ namespace LOP
     /// MountedArchery 룰(서버). 산 사람이 한 명 이하가 되고 여운이 지나면 끝나며(시간 상한 150초),
     /// 등수는 탈락 순서의 역순이다. 참가자는 가운데를 보고 선다.
     /// </summary>
-    public class MountedArcheryRuleSystem : IGameRuleSystem, ISettledResults
+    public class MountedArcheryRuleSystem : IGameRuleSystem, ISettledResults, IMatchDecision
     {
         // 맵에 SpawnPoint가 없을 때만 쓰는 폴백 — 반지름 30 m 원 위에 등간격.
         private const float FallbackRingRadius = 30f;
@@ -96,6 +96,8 @@ namespace LOP
 
         public bool IsMatchOver => DodgeRuleSystem.MatchOver(
             state.Players.Count, state.AliveCount, state.LastEliminationTick, state.LastTick);
+
+        public bool IsDecided => DodgeRuleSystem.Decided(state.Players.Count, state.AliveCount);
 
         public long MatchDurationTicks => config.MatchDurationTicks(0.02f);
 

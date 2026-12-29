@@ -151,9 +151,13 @@ namespace LOP
         //  다음 과녁이 서기 직전에 끝낸다 — 끝난 판에 새 과녁이 잠깐 섰다 사라지지 않게.
         private const int EndBeforeNextTicks = 10;
 
-        /// <summary>떨어진 사람은 결과가 정해졌다 — 구경하다 나가도 등수가 그대로다.</summary>
+        /// <summary>떨어졌거나 승부가 난 사람은 결과가 정해졌다 — 구경하다 나가도 등수가 그대로다.</summary>
         public bool IsResultSettled(string userId)
         {
+            if (standings.WasThereAtDecision(userId))
+            {
+                return true;
+            }
             foreach (var pair in entityIdToUserId)
             {
                 if (pair.Value == userId) { return standings.IsOut(pair.Key); }

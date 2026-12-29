@@ -35,6 +35,7 @@ namespace LOP.Tests
             public WorldEventBuffer Events = new WorldEventBuffer();
             public ArcheryRoundLog Log = new ArcheryRoundLog();
             public ArcheryStandings Standings = new ArcheryStandings();
+            public PlayerPresence Presence = new PlayerPresence();
             public List<ArcheryShot> Arrows = new List<ArcheryShot>();
             public ArcheryCourse Course;
             public ArcheryRoundSystem System;
@@ -50,7 +51,7 @@ namespace LOP.Tests
                     e.Add(new ArcheryQuiver { Remaining = 1, RefilledWave = 0 });
                     Registry.Add(e);
                 }
-                System = new ArcheryRoundSystem(() => StartTick, () => Arrows, Registry, Events, Course, Log, Standings);
+                System = new ArcheryRoundSystem(() => StartTick, () => Arrows, Registry, Events, Course, Log, Standings, Presence);
             }
 
             public ArcheryScore Score(string id) => Registry.Get(id).Get<ArcheryScore>();
@@ -214,6 +215,35 @@ namespace LOP.Tests
             Assert.Less(s.Compare("far", 1, "late", 0), 0);
             Assert.Less(s.Compare("late", 0, "early", 0), 0);
             Assert.AreEqual(0, s.Compare("early", 0, "early", 0));
+        }
+
+        [Test]
+        public void 같은_라운드에_떨어지면_마지막_화살이_가까운_사람이_앞이다()
+        {
+            var s = new ArcheryStandings();
+            s.SetLastDistance("close", 0.05f);
+            s.SetLastDistance("missed", float.PositiveInfinity);
+            s.MarkOut("close", 4);
+            s.MarkOut("missed", 4);
+            Assert.Less(s.Compare("close", 0, "missed", 0), 0);
+            Assert.Greater(s.Compare("missed", 0, "close", 0), 0);
+        }
+
+        //  우승 장면이 나오는 몇 초 사이에 앱을 꺼도 우승은 우승이다. 그 전에 나간 사람은 그대로 꼴찌로 간다.
+        [Test]
+        public void 승부가_날_때_자리에_있던_사람만_등수가_정해진다()
+        {
+            var f = new Fixture("a", "b");
+            f.Presence.Begin(new[] { "ua", "ub" });
+            f.Presence.MarkJoined("ua");
+            f.Presence.MarkJoined("ub");
+            f.Presence.MarkMatchStarted();
+            f.Presence.MarkLeft("ub");
+            Assert.IsFalse(f.Standings.WasThereAtDecision("ua"), "승부가 나기 전");
+            f.System.Tick(Start + 450 * 2 + 250, TickInterval);
+            f.Presence.MarkLeft("ua");
+            Assert.IsTrue(f.Standings.WasThereAtDecision("ua"));
+            Assert.IsFalse(f.Standings.WasThereAtDecision("ub"));
         }
     }
 }

@@ -107,6 +107,19 @@ namespace LOP.Tests
 
         private static int Answer(Fixture f, PalmPlayer p) => f.Match.Current(p).Value.Answer;
 
+        //  먼저 끝낸 사람은 순위가 굳었다 — 남은 사람을 기다리는 동안 나가도 그대로다.
+        [Test]
+        public void 먼저_끝내고_나가도_1등이다()
+        {
+            var f = BuildRule(0, "u1", "u2");
+            var winner = f.Match.Get(System.Linq.Enumerable.First(f.Registry.All,
+                e => e.Get<GameFramework.World.Ownership>()?.OwnerId == "u1").Id);
+            winner.Idx = f.Match.Height;
+            winner.DoneTick = 100;
+            Assert.IsFalse(f.Rule.IsDecided, "아직 한 명이 남았다");
+            Assert.AreEqual(1, MatchSettlementTests.PlaceAfterLeaving(f.Rule, MatchSettlementTests.Joined("u1", "u2"), "u1"));
+        }
+
         private System.Collections.IList PhaseList(LOPRunner runner, System.Type phase)
         {
             var systems = (System.Collections.IDictionary)typeof(GameFramework.Runner.RunnerBase)

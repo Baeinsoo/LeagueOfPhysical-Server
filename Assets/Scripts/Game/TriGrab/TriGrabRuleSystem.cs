@@ -115,7 +115,7 @@ namespace LOP
 
         public void Deinitialize() { }
 
-        /// <summary>판이 끝난 뒤에만 결과가 정해진다 — 점수는 끝까지 바뀔 수 있다.</summary>
+        /// <summary>점수는 끝까지 바뀔 수 있어 판이 끝나야 승부가 난다.</summary>
         public bool IsDecided => clock.OverSinceTick >= 0;
 
         /// <summary>Over가 된 지 여운(EndGraceTicks)이 지났으면 끝. 상한은 MatchDurationTicks가 맡는다.</summary>

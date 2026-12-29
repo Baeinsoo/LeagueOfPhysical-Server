@@ -8,7 +8,7 @@ namespace LOP
     /// 장독 와장창 룰(서버). 참가자(사람 + 부족하면 봇)를 둥근 자리에 세우고 판 엔진에 등록한다.
     /// 판은 엔진이 Over가 된 뒤 여운이 지나면 끝나고, 등수는 엔진의 Placements(완주 틱 순, 미완주는 남은 수 순)다.
     /// </summary>
-    public class BrickWallRuleSystem : IGameRuleSystem, IMatchDecision
+    public class BrickWallRuleSystem : IGameRuleSystem, ISettledResults, IMatchDecision
     {
         private const string BodyCharacterCode = "character_001";
         /// <summary>엔진 상한(MatchCapTicks)에 카운트다운·입장 연출(IntroTicks)·여운을 더한 안전 상한. 입장 연출만큼 판이 늦게 열리므로 같은 만큼 늘려 강제 종료 여유(350틱)를 지킨다.</summary>
@@ -87,8 +87,17 @@ namespace LOP
 
         public void Deinitialize() { }
 
-        /// <summary>점수가 끝까지 바뀔 수 있어 판이 끝난 뒤에만 결과가 정해진다.</summary>
         public bool IsDecided => clock.OverSinceTick >= 0;
+
+        /// <summary>다 끝낸 사람은 결과가 정해졌다 — 등수가 끝낸 순서라 남은 사람을 기다리는 동안 나가도 그대로다.</summary>
+        public bool IsResultSettled(string userId)
+        {
+            foreach (var pair in entityIdToUserId)
+            {
+                if (pair.Value == userId) return match.Get(pair.Key)?.Done == true;
+            }
+            return false;
+        }
 
         public bool IsMatchOver => MatchOver(clock.OverSinceTick, clock.LastTick);
 

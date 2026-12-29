@@ -96,6 +96,16 @@ namespace LOP.Tests
             foreach (var rule in rules) Assert.IsTrue(Decided(rule), rule.GetType().Name);
         }
 
+        [Test]
+        public void 물풍선_양궁은_승부가_난_틱부터다()
+        {
+            var standings = new ArcheryStandings();
+            var rule = new ArcheryRuleSystem(null, null, null, null, null, standings, null);
+            Assert.IsFalse(Decided(rule));
+            standings.Decide(100);
+            Assert.IsTrue(Decided(rule));
+        }
+
         private static bool Decided(IGameRuleSystem rule) => rule is IMatchDecision { IsDecided: true };
     }
 }

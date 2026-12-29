@@ -102,7 +102,8 @@ namespace LOP.Tests
         [TestCase(11, 8, 525)]
         [TestCase(12, 8, 525)]
         [TestCase(11, 2, 255)]
-        [TestCase(13, 8, 250)]
+        [TestCase(13, 8, 525)]
+        [TestCase(99, 8, 250)]
         public void 준비되면_선수_소개만큼_뒤에_출발한다(int gameModeId, int bodies, long lead)
         {
             var (system, world, me, ready) = Make(gameModeId, bodies);

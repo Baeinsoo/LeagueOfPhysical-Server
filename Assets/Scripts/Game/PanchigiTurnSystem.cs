@@ -18,6 +18,7 @@ namespace LOP
         private readonly GameFramework.World.EntityRegistry entityRegistry;
         private readonly LOP.MasterData.LOPMasterData masterData;
         private readonly PanchigiBoardLocator boardLocator;
+        private readonly GameFramework.World.IWorld world;
 
         private PanchigiTurn turn;
         private IReadOnlyList<string> coinIds;
@@ -25,6 +26,8 @@ namespace LOP
 
         private int restTicks;
         private long aimDeadlineTick;
+        private bool started;               // 출발했나 — 선수 소개와 3·2·1 동안은 판이 안 보여 칠 수도, 시간이 흐를 수도 없다
+        private long sentAimDeadlineTick = -1;
         private long lastDeadlineTurnCount = -1;   // 마감을 이미 정한 턴인지 — TurnCount는 치거나 시간이 넘을 때마다 바뀐다
         private PanchigiPhase sentPhase = PanchigiPhase.Over;   // 첫 틱에 반드시 한 번 보내도록
         private string sentEntityId;
@@ -60,7 +63,7 @@ namespace LOP
 
         public PanchigiTurnSystem(ITickUpdater tickUpdater, IRoomDataStore roomDataStore, ISessionManager sessionManager,
             GameFramework.World.EntityRegistry entityRegistry, LOP.MasterData.LOPMasterData masterData,
-            PanchigiBoardLocator boardLocator)
+            PanchigiBoardLocator boardLocator, GameFramework.World.IWorld world)
         {
             this.tickUpdater = tickUpdater;
             this.roomDataStore = roomDataStore;
@@ -68,6 +71,7 @@ namespace LOP
             this.entityRegistry = entityRegistry;
             this.masterData = masterData;
             this.boardLocator = boardLocator;
+            this.world = world;
         }
 
         public void Begin(IReadOnlyList<string> playerEntityIds, IReadOnlyList<string> coinEntityIds)
@@ -100,7 +104,8 @@ namespace LOP
 
         public bool CanStrike(string userId)
         {
-            return turn != null
+            return started
+                && turn != null
                 && turn.Phase == PanchigiPhase.Aiming
                 && userToEntity.TryGetValue(userId, out string entityId)
                 && entityId == turn.CurrentEntityId;
@@ -116,6 +121,10 @@ namespace LOP
             if (turn == null)
             {
                 return "판이 아직 시작되지 않았다";
+            }
+            if (started == false)
+            {
+                return "아직 출발 전이다 (선수 소개·카운트다운 중)";
             }
             if (userToEntity.TryGetValue(userId, out string entityId) == false)
             {
@@ -151,19 +160,23 @@ namespace LOP
                 return;
             }
 
+            long startTick = world.GameplayStartTick;
+            started = tick >= startTick;
+
             if (turn.Phase == PanchigiPhase.Settling)
             {
                 TickSettling(config);
             }
-            else if (tick >= aimDeadlineTick
-                     || ShouldForfeitNow(turn.Phase, turn.CurrentEntityId != null && entityToUser.TryGetValue(turn.CurrentEntityId, out var current) ? current : null, IsAway))
+            else if (started && (tick >= aimDeadlineTick
+                     || ShouldForfeitNow(turn.Phase, turn.CurrentEntityId != null && entityToUser.TryGetValue(turn.CurrentEntityId, out var current) ? current : null, IsAway)))
             {
                 Apply(turn.OnAimTimeout());
             }
 
-            if (turn.Phase == PanchigiPhase.Aiming)
+            //  출발 시각을 아직 모르면 마감도 정할 수 없다 — 정해지는 틱에 정해서 알린다.
+            if (turn.Phase == PanchigiPhase.Aiming && startTick != long.MaxValue)
             {
-                RefreshAimDeadlineIfNewTurn(tick, config);
+                RefreshAimDeadlineIfNewTurn(System.Math.Max(tick, startTick), config);
             }
 
             BroadcastIfChanged();
@@ -393,11 +406,12 @@ namespace LOP
             //  타격 수도 "달라진 것"에 넣는다. 국면·차례만 보면, 한 프레임의 두 번째처럼 같은 사람이
             //  다시 조준할 때 첫 번째 결과가 점수판에 영영 안 올라간다.
             if (turn.Phase != sentPhase || turn.CurrentEntityId != sentEntityId
-                || turn.TotalRolls != sentTotalRolls)
+                || turn.TotalRolls != sentTotalRolls || aimDeadlineTick != sentAimDeadlineTick)
             {
                 sentPhase = turn.Phase;
                 sentEntityId = turn.CurrentEntityId;
                 sentTotalRolls = turn.TotalRolls;
+                sentAimDeadlineTick = aimDeadlineTick;
                 receivedSessionIds.Clear();
             }
 

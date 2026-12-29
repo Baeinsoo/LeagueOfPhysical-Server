@@ -14,31 +14,39 @@ namespace LOP
     /// <para>마스크가 0인 웨이브는 보내지 않는다 — 아무것도 안 먹힌 것이 클라의 기본값이라 보낼 것이
     /// 없다. 웨이브가 넘어가 마스크가 0으로 돌아간 것도 보낼 필요가 없다: 메시지에 웨이브 번호가
     /// 실려 있어 받는 쪽이 자기 웨이브와 다른 소식을 버린다.</para>
+    ///
+    /// <para>물풍선 양궁은 라운드가 실제로 끝난 틱도 여기 싣는다. 이걸 모르면 다음 과녁이 서는 때를
+    /// 잘못 계산하므로, 돌아온 사람도 꼭 다시 받아야 한다.</para>
     /// </summary>
     public class ArcheryStateBroadcastSystem : GameFramework.Runner.ITickSystem
     {
         private readonly ArcheryWaveState waveState;
         private readonly ISessionManager sessionManager;
+        private readonly ArcheryCourse course;
 
         private readonly HashSet<string> receivedSessionIds = new HashSet<string>();
         private int sentWaveIndex = -1;
         private int sentMask;
+        private int sentClosedCount;
 
-        public ArcheryStateBroadcastSystem(ArcheryWaveState waveState, ISessionManager sessionManager)
+        public ArcheryStateBroadcastSystem(ArcheryWaveState waveState, ISessionManager sessionManager, ArcheryCourse course)
         {
+            this.course = course;
             this.waveState = waveState;
             this.sessionManager = sessionManager;
         }
 
         public void Tick(long tick, float deltaTime)
         {
-            if (waveState.ConsumedMask == 0)
+            if (waveState.ConsumedMask == 0 && course.IsShootOff == false)
             {
                 return;   // 아무것도 안 먹혔다 = 클라의 기본값과 같다
             }
 
-            if (waveState.WaveIndex != sentWaveIndex || waveState.ConsumedMask != sentMask)
+            if (waveState.WaveIndex != sentWaveIndex || waveState.ConsumedMask != sentMask
+                || course.ClosedTicks.Count != sentClosedCount)
             {
+                sentClosedCount = course.ClosedTicks.Count;
                 sentWaveIndex = waveState.WaveIndex;
                 sentMask = waveState.ConsumedMask;
                 receivedSessionIds.Clear();   // 새 소식이다 — 모두 다시 받아야 한다
@@ -49,6 +57,11 @@ namespace LOP
                 WaveIndex = waveState.WaveIndex,
                 ConsumedMask = waveState.ConsumedMask,
             };
+            if (course.IsShootOff)
+            {
+                message.RoundClosedTicks.AddRange(course.ClosedTicks);
+                message.RosterCount = course.RosterCount;
+            }
 
             foreach (var session in sessionManager.GetAllSessions())
             {

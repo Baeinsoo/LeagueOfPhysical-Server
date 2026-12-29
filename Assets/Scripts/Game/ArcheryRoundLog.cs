@@ -10,31 +10,36 @@ namespace LOP
     /// </summary>
     public class ArcheryRoundLog
     {
-        private readonly Dictionary<(int round, string shooterId), (Vector2 face, float distance)> impacts
-            = new Dictionary<(int, string), (Vector2, float)>();
+        /// <summary>과녁 가운데를 원점으로 한 자리(m), 가운데에서의 거리(m), 과녁 점수.</summary>
+        public readonly struct Impact
+        {
+            public readonly Vector2 Face;
+            public readonly float Distance;
+            public readonly int Points;
 
-        public void Record(int round, string shooterId, Vector2 faceOffsetMeters, float distanceMeters)
+            public Impact(Vector2 face, float distance, int points)
+            {
+                Face = face;
+                Distance = distance;
+                Points = points;
+            }
+        }
+
+        private readonly Dictionary<(int round, string shooterId), Impact> impacts
+            = new Dictionary<(int, string), Impact>();
+
+        public void Record(int round, string shooterId, Impact impact)
         {
             //  라운드당 한 발이다. 혹시 둘째가 와도 첫 발을 지킨다.
             var key = (round, shooterId);
             if (impacts.ContainsKey(key) == false)
             {
-                impacts[key] = (faceOffsetMeters, distanceMeters);
+                impacts[key] = impact;
             }
         }
 
-        public bool TryGet(int round, string shooterId, out Vector2 face, out float distance)
-        {
-            if (impacts.TryGetValue((round, shooterId), out var v))
-            {
-                face = v.face;
-                distance = v.distance;
-                return true;
-            }
-            face = default;
-            distance = 0f;
-            return false;
-        }
+        public bool TryGet(int round, string shooterId, out Impact impact)
+            => impacts.TryGetValue((round, shooterId), out impact);
 
         public void Forget(int round)
         {

@@ -1,76 +1,142 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace LOP
 {
     /// <summary>
-    /// 한 발 승부의 라운드를 닫는다. 과녁이 사라지는 틱이 지나면 그 라운드의 순위 점수를 주고
-    /// 결과 사건을 낸다. <b>서버에서만 돈다.</b>
+    /// 물풍선 양궁의 라운드를 닫는다. 시간이 다 됐거나 남은 사람이 모두 쏘고 화살이 다 닿았으면 닫고,
+    /// 1등보다 못 쏜 만큼 바늘을 내리고 결과 사건을 낸다. <b>서버에서만 돈다.</b>
     /// </summary>
     public class ArcheryRoundSystem : GameFramework.Runner.ITickSystem
     {
         private readonly System.Func<long> gameplayStartTick;
+        private readonly System.Func<IReadOnlyList<ArcheryShot>> flying;
         private readonly GameFramework.World.EntityRegistry entityRegistry;
         private readonly GameFramework.World.WorldEventBuffer eventBuffer;
         private readonly ArcheryCourse course;
         private readonly ArcheryRoundLog log;
+        private readonly ArcheryStandings standings;
+        private readonly PlayerPresence presence;
         private readonly List<ArcheryRoundShot> shots = new List<ArcheryRoundShot>();
 
         //  다음에 닫을 라운드. 틱을 건너뛰어도 밀린 라운드를 차례로 다 닫는다.
         private int nextRound;
 
         public ArcheryRoundSystem(System.Func<long> gameplayStartTick,
+                                  System.Func<IReadOnlyList<ArcheryShot>> flying,
                                   GameFramework.World.EntityRegistry entityRegistry,
                                   GameFramework.World.WorldEventBuffer eventBuffer,
-                                  ArcheryCourse course, ArcheryRoundLog log)
+                                  ArcheryCourse course, ArcheryRoundLog log, ArcheryStandings standings,
+                                  PlayerPresence presence)
         {
+            this.presence = presence;
             this.gameplayStartTick = gameplayStartTick;
+            this.flying = flying;
             this.entityRegistry = entityRegistry;
             this.eventBuffer = eventBuffer;
             this.course = course;
             this.log = log;
+            this.standings = standings;
         }
 
         public void Tick(long tick, float deltaTime)
         {
+            standings.LastTick = tick;
             long start = gameplayStartTick();
             if (course.IsShootOff == false || start == long.MaxValue)
             {
                 return;
             }
 
-            while (nextRound < course.StepCount && tick >= course.RoundCloseTick(nextRound, start))
+            while (standings.DecidedTick == null && nextRound < course.StepCount)
             {
-                Close(nextRound);
+                long timeUp = course.RoundCloseTick(nextRound, start);
+                bool early = tick < timeUp;
+                if (early && (tick < course.RoundStartTick(nextRound, start)
+                              || EveryArrowLanded(nextRound, start, tick) == false))
+                {
+                    return;
+                }
+                long closeTick = early ? tick : timeUp;
+                Close(nextRound, closeTick);
                 nextRound++;
             }
         }
 
-        private void Close(int round)
+        //  남은 사람이 모두 이 라운드 화살을 쐈고, 그 화살이 꽂혔거나 과녁을 지나갔나.
+        private bool EveryArrowLanded(int round, long start, long tick)
+        {
+            foreach (var entity in entityRegistry.All)
+            {
+                if (entity.Has<ArcheryScore>() == false || standings.IsOut(entity.Id))
+                {
+                    continue;
+                }
+                var quiver = entity.Get<ArcheryQuiver>();
+                if (quiver == null || quiver.RefilledWave != round || quiver.Remaining > 0)
+                {
+                    return false;
+                }
+            }
+
+            long roundStart = course.RoundStartTick(round, start);
+            var arrows = flying();
+            for (int i = 0; i < arrows.Count; i++)
+            {
+                var arrow = arrows[i];
+                if (arrow.FireTick < roundStart || log.TryGet(round, arrow.ShooterId, out _))
+                {
+                    continue;
+                }
+                if (tick - arrow.FireTick < course.SlowestFlightTicks(round) + 2)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private void Close(int round, long tick)
         {
             shots.Clear();
             foreach (var entity in entityRegistry.All)
             {
-                if (entity.Has<ArcheryScore>() == false)
+                if (entity.Has<ArcheryScore>() == false || standings.IsOut(entity.Id))
                 {
                     continue;
                 }
-                bool hit = log.TryGet(round, entity.Id, out var face, out float distance);
-                shots.Add(new ArcheryRoundShot(entity.Id, hit, face, distance));
+                bool hit = log.TryGet(round, entity.Id, out var impact);
+                shots.Add(new ArcheryRoundShot(entity.Id, hit, impact.Face, impact.Distance, impact.Points));
+                standings.SetLastDistance(entity.Id, hit ? impact.Distance : float.PositiveInfinity);
             }
 
-            int multiplier = course.MultiplierAt(round);
-            var placements = ArcheryShootOffRanking.Rank(shots, multiplier);
+            var placements = ArcheryShootOffRanking.Rank(shots);
+            int players = course.RosterCount;
+            int best = ArcheryNeedle.BestOf(placements, players);
+            int alive = 0;
             foreach (var p in placements)
             {
-                var score = entityRegistry.Get(p.ShooterId)?.Get<ArcheryScore>();
-                if (score != null)
+                var score = entityRegistry.Get(p.ShooterId).Get<ArcheryScore>();
+                score.Gained += p.Points;
+                score.Lost = Mathf.Min(score.Lost + ArcheryNeedle.LossOf(p.Points, best), ArcheryNeedle.StartSteps(players));
+                if (ArcheryNeedle.IsOut(players, score.Lost))
                 {
-                    score.Gained += p.Points;
+                    standings.MarkOut(p.ShooterId, round);
+                }
+                else
+                {
+                    alive++;
                 }
             }
 
-            eventBuffer.Append(new ArcheryRoundResultEvent(round, multiplier, placements));
+            course.CloseNextRound(tick);
+            eventBuffer.Append(new ArcheryRoundResultEvent(round, course.MultiplierAt(round), placements));
             log.Forget(round);
+
+            if (alive <= (players > 1 ? 1 : 0) || round == course.StepCount - 1)
+            {
+                standings.Decide(tick, presence.LeftLatestFirst);
+            }
         }
     }
 }

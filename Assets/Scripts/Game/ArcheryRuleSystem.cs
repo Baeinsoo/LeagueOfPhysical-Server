@@ -8,8 +8,9 @@ namespace LOP
     /// 사거리 맵은 자기 레인 위에. 판 길이도 맵이 고른다(<see cref="ArcheryCourse.MatchDurationTicks"/>
     /// 로 위임) — 원형 맵은 마스터데이터에 적힌 시간, 사거리 맵은 코스(순서)가 다 지나가는 시간이다.
     /// 등수는 <see cref="ArcheryScore"/>로 가린다 — 점수가 높은 사람이 앞이고 동점은 공동 순위다.
+    /// 물풍선 양궁만은 끝까지 버틴 순서다(<see cref="ArcheryStandings"/>).
     /// </summary>
-    public class ArcheryRuleSystem : IGameRuleSystem
+    public class ArcheryRuleSystem : IGameRuleSystem, ISettledResults
     {
         // 맵에 사대 마커가 없을 때만 쓰는 폴백. 원 둘레에 등간격으로 세운다.
         private const float FallbackRingRadius = 12f;
@@ -26,12 +27,17 @@ namespace LOP
         private readonly GameFramework.World.EntityRegistry entityRegistry;
         private readonly ArcheryConfig config;
         private readonly ArcheryCourse course;
+        private readonly ArcheryStandings standings;
+        private readonly ArcheryTestBotFill fillTo;
         private readonly Dictionary<string, string> entityIdToUserId = new Dictionary<string, string>();
 
         public ArcheryRuleSystem(IRoomDataStore roomDataStore, EntitySpawner entitySpawner,
                                  GameFramework.World.EntityRegistry entityRegistry,
-                                 ArcheryConfig config, ArcheryCourse course)
+                                 ArcheryConfig config, ArcheryCourse course,
+                                 ArcheryStandings standings, ArcheryTestBotFill fillTo)
         {
+            this.standings = standings;
+            this.fillTo = fillTo;
             this.roomDataStore = roomDataStore;
             this.entitySpawner = entitySpawner;
             this.entityRegistry = entityRegistry;
@@ -43,7 +49,21 @@ namespace LOP
         {
             entityIdToUserId.Clear();
 
-            var playerList = roomDataStore.match.playerList;
+            var humans = roomDataStore.match.playerList;
+            var playerList = new List<string>(humans);
+            if (config.CourseKind == ArcheryCourseKind.ShootOff)
+            {
+                int bots = MountedArcheryBots.CountToAdd(fillTo.Read(), humans.Length);
+                for (int n = 1; n <= bots; n++)
+                {
+                    playerList.Add(MountedArcheryBots.UserIdFor(n));
+                }
+                course.SetRosterCount(playerList.Count);
+                if (bots > 0)
+                {
+                    Debug.Log($"[TestBots] 물풍선 양궁 humans={humans.Length} bots={bots}");
+                }
+            }
 
             //  레인 위에 사대가 있는 코스(사거리·한 발 승부·투석기). 원형 맵만 SpawnPoint를 쓴다 —
             //  맵이 값으로 방식을 고르고, 룰은 맵 이름을 모른다.
@@ -53,7 +73,7 @@ namespace LOP
 
             if (lanes != null)
             {
-                string problem = ArcheryRangeValidation.Check(lanes, config.Range, playerList.Length,
+                string problem = ArcheryRangeValidation.Check(lanes, config.Range, playerList.Count,
                                                               config.CourseKind);
                 if (problem != null)
                 {
@@ -72,14 +92,14 @@ namespace LOP
                 Debug.LogWarning("[Archery] 맵에 SpawnPoint가 없다 — 원 둘레에 등간격으로 세운다");
             }
 
-            for (int i = 0; i < playerList.Length; i++)
+            for (int i = 0; i < playerList.Count; i++)
             {
                 Vector3 position;
                 Vector3 rotation;
 
                 if (lanes != null)
                 {
-                    //  한 발 승부·투석기는 레인 0 사대에 스폰한다 — 실제 자리(나란히, 라운드마다 돈다)는
+                    //  한 발 승부·투석기는 레인 0 사대에 스폰한다 — 실제 자리(나란히)는
                     //  ArcheryWorld가 첫 틱부터 틱마다 정한다(ArcheryShootOffSeats).
                     var lane = lanes.Lanes[sharedLane ? 0 : i];
                     position = lane.ShooterPosition;
@@ -87,7 +107,7 @@ namespace LOP
                 }
                 else
                 {
-                    position = slots.Count > 0 ? slots[i % slots.Count] : RingSlot(i, playerList.Length);
+                    position = slots.Count > 0 ? slots[i % slots.Count] : RingSlot(i, playerList.Count);
                     // 가운데를 바라보게 세운다 — 사대는 원의 안쪽을 본다.
                     rotation = new Vector3(0f, Mathf.Atan2(-position.x, -position.z) * Mathf.Rad2Deg, 0f);
                 }
@@ -104,7 +124,9 @@ namespace LOP
                     position = position,
                     rotation = rotation,
                     velocity = Vector3.zero,
-                    look = PlayerLookResolver.Resolve(roomDataStore.looks, playerList[i], i),
+                    look = MountedArcheryBots.IsBot(playerList[i])
+                        ? new PlayerLook(null, MountedArcheryBots.DisplayNameFor(i - humans.Length + 1), 1)
+                        : PlayerLookResolver.Resolve(roomDataStore.looks, playerList[i], i),
                 });
             }
         }
@@ -120,8 +142,28 @@ namespace LOP
             entityIdToUserId.Clear();
         }
 
-        /// <summary>이 슬라이스에는 끝낼 조건이 없다 — 시간만으로 끝난다.</summary>
-        public bool IsMatchOver => false;
+        /// <summary>
+        /// 물풍선 양궁은 승부가 나고 그 장면(바늘·물벼락)이 다 보인 뒤에 끝난다. 다른 코스는 시간만으로 끝난다.
+        /// </summary>
+        public bool IsMatchOver => standings.DecidedTick.HasValue
+            && standings.LastTick - standings.DecidedTick.Value >= config.Range.StepGapTicks - EndBeforeNextTicks;
+
+        //  다음 과녁이 서기 직전에 끝낸다 — 끝난 판에 새 과녁이 잠깐 섰다 사라지지 않게.
+        private const int EndBeforeNextTicks = 10;
+
+        /// <summary>떨어졌거나 승부가 난 사람은 결과가 정해졌다 — 구경하다 나가도 등수가 그대로다.</summary>
+        public bool IsResultSettled(string userId)
+        {
+            if (standings.WasThereAtDecision(userId))
+            {
+                return true;
+            }
+            foreach (var pair in entityIdToUserId)
+            {
+                if (pair.Value == userId) { return standings.IsOut(pair.Key); }
+            }
+            return false;
+        }
 
         /// <summary>
         /// 이 판의 길이. <b>맵이 정한다</b> — 원형 맵은 데이터에 적힌 60초(3000틱),
@@ -132,6 +174,11 @@ namespace LOP
         /// <summary>점수가 높은 사람이 앞이다. 동점은 공동 순위.</summary>
         public MatchOutcome ResolveOutcome()
         {
+            if (config.CourseKind == ArcheryCourseKind.ShootOff)
+            {
+                return ResolveLastStanding();
+            }
+
             var scores = new List<(string userId, int score, Dictionary<string, int> stats)>();
             foreach (var pair in entityIdToUserId)
             {
@@ -151,6 +198,46 @@ namespace LOP
                 scores.Add((pair.Value, value, stats));
             }
             return ScorePlacements.Resolve(scores);
+        }
+
+        //  점수 칸에는 남은 칸을, 얻은 점수 칸에는 과녁 점수의 합을 싣는다.
+        private MatchOutcome ResolveLastStanding()
+        {
+            var rows = new List<(string entityId, string userId, int stepsLeft, ArcheryScore score)>();
+            foreach (var pair in entityIdToUserId)
+            {
+                var score = entityRegistry.Get(pair.Key)?.Get<ArcheryScore>() ?? new ArcheryScore();
+                rows.Add((pair.Key, pair.Value, ArcheryNeedle.StepsLeft(course.RosterCount, score.Lost), score));
+            }
+            rows.Sort((a, b) =>
+            {
+                int order = standings.Compare(a.entityId, a.stepsLeft, b.entityId, b.stepsLeft);
+                return order != 0 ? order : string.CompareOrdinal(a.userId, b.userId);
+            });
+
+            var outcome = new MatchOutcome();
+            int placement = 0;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (i == 0 || standings.Compare(rows[i - 1].entityId, rows[i - 1].stepsLeft,
+                                                rows[i].entityId, rows[i].stepsLeft) != 0)
+                {
+                    placement = i + 1;
+                }
+                outcome.placements.Add(new MatchPlacement
+                {
+                    userId = rows[i].userId,
+                    placement = placement,
+                    stats = new Dictionary<string, int>
+                    {
+                        [ArcheryStatKeys.Score] = rows[i].stepsLeft,
+                        [ArcheryStatKeys.Gained] = rows[i].score.Gained,
+                        [ArcheryStatKeys.Lost] = rows[i].score.Lost,
+                        [ArcheryStatKeys.ScoreIsSteps] = 1,
+                    },
+                });
+            }
+            return outcome;
         }
     }
 }

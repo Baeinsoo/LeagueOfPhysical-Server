@@ -24,7 +24,7 @@ namespace LOP.Tests
             public float Seconds;
             public readonly List<float> FallSeconds = new List<float>();
             public readonly List<int> FallDanger = new List<int>();
-            public int ByPlayer, ByChain, Alone;
+            public int ByPlayer, ByChain, Alone, ByLimit;
             public int Shots, Hits, ChainHits, Supers;
             /// <summary>원 단계가 끝난 순간마다 남은 사람 수.</summary>
             public readonly List<int> AliveAtStageEnd = new List<int>();
@@ -159,6 +159,7 @@ namespace LOP.Tests
                     string id = state.Eliminations[i].entityId;
                     result.FallSeconds.Add(tick * Dt);
                     result.FallDanger.Add(danger[id]);
+                    if (state.LimitOut.Contains(id)) result.ByLimit++;
                     if (state.KoBy.ContainsKey(id) == false) result.Alone++;
                     else if (state.KoChain.Contains(id)) result.ByChain++;
                     else result.ByPlayer++;
@@ -227,9 +228,10 @@ namespace LOP.Tests
             Add(all.Average(r => r.Hits)); Add(100.0 * all.Sum(r => r.Hits) / Mathf.Max(1, all.Sum(r => r.Shots)), "0");
             Add(all.Average(r => r.ChainHits)); Add(all.Average(r => r.Supers));
             for (int s = 0; s < 4; s++) Add(all.Average(r => r.AliveAtStageEnd.Count > s ? r.AliveAtStageEnd[s] : 1));
+            Add(100 * all.Sum(r => r.ByLimit) / koTotal);
             return line.ToString();
         }
 
-        public const string Header = "이름\t끝난판\t평균초\t10%\t50%\t90%\t첫탈락초\t둘만남은초\t떨어질때위험도(중앙)\t사람%\t연쇄%\t혼자%\t맞음\t명중%\t연쇄부딪힘\t필살기\t원1뒤\t원2뒤\t원3뒤\t원4뒤";
+        public const string Header = "이름\t끝난판\t평균초\t10%\t50%\t90%\t첫탈락초\t둘만남은초\t떨어질때위험도(중앙)\t사람%\t연쇄%\t혼자%\t맞음\t명중%\t연쇄부딪힘\t필살기\t원1뒤\t원2뒤\t원3뒤\t원4뒤\t한계탈락%";
     }
 }

@@ -89,7 +89,7 @@ namespace LOP
             long start = course.RoundStartTick(round, world.GameplayStartTick);
             plan.Round = round;
             plan.DrawTick = start + rng.Range(20, 70);
-            //  쏘기 좋은 순간(1.1~2.2초) 언저리에서 놓는다.
+            //  쏘기 좋은 순간(1.2~2.2초) 언저리에서 놓는다.
             plan.ReleaseTick = plan.DrawTick + rng.Range(55, 105);
 
             //  봇마다 솜씨가 다르다 — 과녁 반지름의 18~34%쯤 흩어진다. 네 값을 더해 가운데로 모이게 한다.
@@ -104,7 +104,7 @@ namespace LOP
             return sum * 0.87f;
         }
 
-        //  화살이 닿을 때 과녁이 있을 자리를 겨누고, 날아가며 떨어지는 만큼 위로 든다.
+        //  화살이 닿을 때 과녁이 있을 자리를 겨눈다. 떨어지는 만큼은 월드가 알아서 위로 쏴 준다.
         private (float yaw, float pitch) AimAt(in ArcheryTarget target, Vector3 eye, Vector2 miss, long tick)
         {
             float speed = course.ArrowMaxSpeed;
@@ -112,7 +112,6 @@ namespace LOP
             Vector3 at = ArcheryTargetMotion.PositionAt(target, tick + flight / tickInterval, tickInterval);
             Vector3 right = ArcheryTargetMotion.ShooterRightAxis(target.Facing);
             at += (right * miss.x + Vector3.up * miss.y) * target.Radius;
-            at.y += 0.5f * ArcheryTrajectory.Gravity * flight * flight;
 
             Vector3 d = (at - eye).normalized;
             return (Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, Mathf.Asin(d.y) * Mathf.Rad2Deg);

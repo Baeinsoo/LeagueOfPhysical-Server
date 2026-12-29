@@ -405,9 +405,9 @@ namespace LOP.Tests
             Assert.AreEqual(100, p.LastTick);
 
             buffer.LateCommands.Clear();
-            Send(buffer, 120, 120 + late, Aim(p, 1 - f.Match.Current(p).Answer));
-            system.Tick(120 + late, 0.02f);
-            Assert.AreEqual(120 + BrickConfig.StunTicks, p.StunUntilTick, "기절도 누른 틱부터 센다");
+            Send(buffer, 140, 140 + late, Aim(p, 1 - f.Match.Current(p).Answer));
+            system.Tick(140 + late, 0.02f);
+            Assert.AreEqual(140 + BrickConfig.StunTicks, p.StunUntilTick, "기절도 누른 틱부터 센다");
         }
 
         [Test]

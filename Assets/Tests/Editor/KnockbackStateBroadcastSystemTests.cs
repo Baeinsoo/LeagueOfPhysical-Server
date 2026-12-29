@@ -97,6 +97,17 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 한계_탈락은_그_사람에게만_실린다()
+        {
+            var state = new KnockbackMatchState();
+            state.Players.Add("a"); state.Players.Add("b");
+            state.LimitOut.Add("b");
+            var wire = KnockbackStateBroadcastSystem.ToWire(state, new GameFramework.World.EntityRegistry());
+            Assert.IsFalse(wire.Players[0].LimitOut);
+            Assert.IsTrue(wire.Players[1].LimitOut);
+        }
+
+        [Test]
         public void 상자가_있으면_상태에_실리고_없으면_비어_있다()
         {
             var state = new KnockbackMatchState();

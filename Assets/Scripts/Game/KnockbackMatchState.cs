@@ -84,6 +84,8 @@ namespace LOP
         public readonly Dictionary<string, string> KoBy = new Dictionary<string, string>();
         /// <summary>연쇄(날아가는 몸에 부딪힘)로 장외된 몸 id.</summary>
         public readonly HashSet<string> KoChain = new HashSet<string>();
+        /// <summary>떨어진 게 아니라 위험도가 한계에 닿아 탈락한 몸 id.</summary>
+        public readonly HashSet<string> LimitOut = new HashSet<string>();
         /// <summary>막타 크레딧 장부. 탄 맞음·연쇄가 쓰고 Eliminate가 읽는다.</summary>
         public readonly KnockbackKoCredit Credit = new KnockbackKoCredit();
         public readonly List<(string entityId, long tick)> Eliminations = new List<(string, long)>();

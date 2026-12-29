@@ -10,7 +10,6 @@ namespace LOP
     {
         private readonly Dictionary<string, int> outRounds = new Dictionary<string, int>();
         private readonly Dictionary<string, float> lastDistances = new Dictionary<string, float>();
-        private readonly HashSet<string> awayAtDecision = new HashSet<string>();
 
         /// <summary>승부가 난 틱. 아직이면 null.</summary>
         public long? DecidedTick { get; private set; }
@@ -24,20 +23,8 @@ namespace LOP
         /// <summary>이 라운드 화살이 가운데에서 떨어진 거리. 빗나갔으면 무한대 — 남은 칸이 같을 때 이걸로 가른다.</summary>
         public void SetLastDistance(string entityId, float meters) => lastDistances[entityId] = meters;
 
-        /// <summary>승부가 났다. <paramref name="awayUserIds"/>는 그 순간 끊겨 있던 사람이다.</summary>
-        public void Decide(long tick, IReadOnlyList<string> awayUserIds)
-        {
-            if (DecidedTick.HasValue)
-            {
-                return;
-            }
-            DecidedTick = tick;
-            awayAtDecision.UnionWith(awayUserIds);
-        }
-
-        /// <summary>승부가 날 때 자리에 있던 사람은 등수가 정해졌다 — 우승 장면에서 나가도 그대로다.</summary>
-        public bool WasThereAtDecision(string userId) 
-            => DecidedTick.HasValue && awayAtDecision.Contains(userId) == false;
+        /// <summary>승부가 났다. 처음 난 틱만 남긴다.</summary>
+        public void Decide(long tick) => DecidedTick ??= tick;
 
         /// <summary>
         /// 앞선 순서로 비교한다(음수면 a가 앞). 버틴 사람이 먼저이고 그 안에서는 남은 칸 → 마지막 화살이 가까운 순,

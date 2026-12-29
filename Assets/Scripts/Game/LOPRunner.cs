@@ -123,7 +123,7 @@ namespace LOP
             //  포함 — 로비가 left 표시로 보고 0 처리한다) — 둘 다 보상의 유일한 입력이라 한 곳에서 묶는다.
             roomDataStore.outcome = MatchOutcomeFinalizer.Finalize(
                 gameRuleSystem.ResolveOutcome(), presence.LeftLatestFirst, presence.NeverJoined,
-                gameRuleSystem is ISettledResults settled ? settled.IsResultSettled : null,
+                userId => MatchSettlement.IsSettled(gameRuleSystem, presence, userId),
                 tickUpdater.tick, matchStartSystem.StartTick, tickUpdater.interval);
 
             //  [진단용 임시] 등수가 실제로 어떻게 나왔는지 눈으로 볼 데가 없어서 남긴다.
@@ -165,6 +165,7 @@ namespace LOP
             despawnFlushSystem.Tick(tickUpdater.tick, (float)tickUpdater.interval);
 
             //  이번 틱을 다 굴리고 내보낸 뒤에 끝을 본다 — 마지막 상태까지 클라에 가고 나서 끝난다.
+            if (initialized) MatchSettlement.Track(gameRuleSystem, presence);
             CheckMatchOver();
         }
 

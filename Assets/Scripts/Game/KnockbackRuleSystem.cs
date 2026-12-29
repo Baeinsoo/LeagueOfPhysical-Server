@@ -20,7 +20,7 @@ namespace LOP
     /// 넉백 생존전 룰(서버). 참가자를 바닥 둘레에 둥글게 세우고, 떨어지지 않은 사람이 한 명 이하가 되면 끝난다.
     /// 등수는 탈락 순서의 역순(피하기와 같은 규칙). 떨어짐 자체는 KnockbackFallSystem이 정한다.
     /// </summary>
-    public class KnockbackRuleSystem : IGameRuleSystem, ISettledResults
+    public class KnockbackRuleSystem : IGameRuleSystem, ISettledResults, IMatchDecision
     {
         private const float TickInterval = 0.02f;
         private const string BodyCharacterCode = "character_001";
@@ -115,6 +115,10 @@ namespace LOP
             }
             return false;
         }
+
+        public bool IsDecided => mode.IsTeam
+            ? state.TeamDecided
+            : DodgeRuleSystem.Decided(entityIdToUserId.Count, state.AliveCount());
 
         public bool IsMatchOver
         {

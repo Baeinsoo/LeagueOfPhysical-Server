@@ -16,7 +16,6 @@ namespace LOP
         private readonly ArcheryCourse course;
         private readonly ArcheryRoundLog log;
         private readonly ArcheryStandings standings;
-        private readonly PlayerPresence presence;
         private readonly List<ArcheryRoundShot> shots = new List<ArcheryRoundShot>();
 
         //  다음에 닫을 라운드. 틱을 건너뛰어도 밀린 라운드를 차례로 다 닫는다.
@@ -26,10 +25,8 @@ namespace LOP
                                   System.Func<IReadOnlyList<ArcheryShot>> flying,
                                   GameFramework.World.EntityRegistry entityRegistry,
                                   GameFramework.World.WorldEventBuffer eventBuffer,
-                                  ArcheryCourse course, ArcheryRoundLog log, ArcheryStandings standings,
-                                  PlayerPresence presence)
+                                  ArcheryCourse course, ArcheryRoundLog log, ArcheryStandings standings)
         {
-            this.presence = presence;
             this.gameplayStartTick = gameplayStartTick;
             this.flying = flying;
             this.entityRegistry = entityRegistry;
@@ -135,7 +132,7 @@ namespace LOP
 
             if (alive <= (players > 1 ? 1 : 0) || round == course.StepCount - 1)
             {
-                standings.Decide(tick, presence.LeftLatestFirst);
+                standings.Decide(tick);
             }
         }
     }

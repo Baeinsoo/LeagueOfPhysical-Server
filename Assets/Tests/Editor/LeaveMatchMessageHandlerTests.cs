@@ -86,7 +86,7 @@ namespace LOP.Tests
             var releaser = new FakeReleaser();
             var session = new FakeSession { userId = "u1" };
 
-            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser), session);
+            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser, new PlayerPresence()), session);
 
             CollectionAssert.AreEqual(new[] { ("u1", "room-1") }, releaser.Calls);
             Assert.IsTrue(Reply(session));
@@ -101,7 +101,7 @@ namespace LOP.Tests
             rule.Settled.Add("u1");
             var releaser = new FakeReleaser();
 
-            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser), new FakeSession { userId = "u1" });
+            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser, new PlayerPresence()), new FakeSession { userId = "u1" });
 
             Assert.IsTrue(releaser.Token.CanBeCanceled, "끝없이 기다리는 호출");
             Assert.Less(LeaveMatchMessageHandler.LobbyTimeout.TotalSeconds, 3, "클라 대기(3초)보다 짧아야 한다");
@@ -113,7 +113,7 @@ namespace LOP.Tests
             var releaser = new FakeReleaser();
             var session = new FakeSession { userId = "u1" };
 
-            Handle(new LeaveMatchMessageHandler(null, Store(), new FakeSettledRule(), releaser), session);
+            Handle(new LeaveMatchMessageHandler(null, Store(), new FakeSettledRule(), releaser, new PlayerPresence()), session);
 
             Assert.IsEmpty(releaser.Calls);
             Assert.IsFalse(Reply(session));
@@ -127,7 +127,7 @@ namespace LOP.Tests
             var releaser = new FakeReleaser();
             var session = new FakeSession { userId = "stranger" };
 
-            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser), session);
+            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser, new PlayerPresence()), session);
 
             Assert.IsEmpty(releaser.Calls);
             Assert.IsFalse(Reply(session));
@@ -139,10 +139,30 @@ namespace LOP.Tests
             var releaser = new FakeReleaser();
             var session = new FakeSession { userId = "u1" };
 
-            Handle(new LeaveMatchMessageHandler(null, Store(), new FakeRule(), releaser), session);
+            Handle(new LeaveMatchMessageHandler(null, Store(), new FakeRule(), releaser, new PlayerPresence()), session);
 
             Assert.IsEmpty(releaser.Calls);
             Assert.IsFalse(Reply(session));
+        }
+
+        private sealed class FakeDecidedRule : FakeRule, IMatchDecision
+        {
+            public bool IsDecided => true;
+        }
+
+        [Test]
+        public void 승부가_난_뒤에는_우승자도_나갈_수_있다()
+        {
+            var rule = new FakeDecidedRule();
+            var presence = MatchSettlementTests.Joined("u1", "u2");
+            MatchSettlement.Track(rule, presence);
+            var releaser = new FakeReleaser();
+            var session = new FakeSession { userId = "u1" };
+
+            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser, presence), session);
+
+            Assert.AreEqual(1, releaser.Calls.Count);
+            Assert.IsTrue(Reply(session));
         }
 
         [Test]
@@ -154,7 +174,7 @@ namespace LOP.Tests
             var session = new FakeSession { userId = "u1" };
             LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("로비 위치 비우기 실패"));
 
-            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser), session);
+            Handle(new LeaveMatchMessageHandler(null, Store(), rule, releaser, new PlayerPresence()), session);
 
             Assert.AreEqual(1, releaser.Calls.Count);
             Assert.IsFalse(Reply(session));

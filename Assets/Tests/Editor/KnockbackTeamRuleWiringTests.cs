@@ -182,6 +182,22 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 개인전_우승_장면에서_나가도_우승이다()
+        {
+            var f = Build(0, "u1", "u2");
+            f.Fall(f.State.Players[1], 100);
+            Assert.AreEqual(1, MatchSettlementTests.PlaceAfterLeaving(f.Rule, MatchSettlementTests.Joined("u1", "u2"), "u1"));
+        }
+
+        [Test]
+        public void 팀전_이긴_팀이_우승_장면에서_나가도_1위다()
+        {
+            var f = Build(2, "u1", "u2", "u3", "u4");
+            foreach (var id in f.TeamBodies(2)) f.Fall(id, 100);
+            Assert.AreEqual(1, MatchSettlementTests.PlaceAfterLeaving(f.Rule, MatchSettlementTests.Joined("u1", "u2", "u3", "u4"), "u1"));
+        }
+
+        [Test]
         public void 개인전은_탈락_역순_그대로()
         {
             var f = Build(0, "u1", "u2", "u3");

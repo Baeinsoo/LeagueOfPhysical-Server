@@ -84,6 +84,28 @@ namespace LOP.Tests
             Assert.IsNull(referee.look);   // 심판은 선수가 아니다 — 이름표가 붙으면 안 된다
         }
 
+        [Test]
+        public void 우승_장면에서_나가도_우승이다()
+        {
+            var spawner = new EntitySpawner(
+                sessionManager: null,
+                entityRegistry: new GameFramework.World.EntityRegistry(),
+                characterCreator: new CapturingCharacterCreator(),
+                itemCreator: null,
+                coinCreator: null,
+                entityCreatedPublisher: new FakePublisher<EntityCreated>(),
+                entityDestroyedPublisher: new FakePublisher<EntityDestroyed>());
+            var store = new FakeRoomDataStore { match = new Match { playerList = new[] { "u1", "u2" } } };
+            var state = new DodgeMatchState();
+            var rule = new DodgeRuleSystem(store, spawner, state, TestConfig());
+            rule.Initialize();
+            string loser = new List<string>(state.Players.Keys)[1];
+            state.Players[loser].EliminatedTick = 100;
+            state.Eliminations.Add((loser, 100));
+
+            Assert.AreEqual(1, MatchSettlementTests.PlaceAfterLeaving(rule, MatchSettlementTests.Joined("u1", "u2"), "u1"));
+        }
+
         /// <summary>
         /// 위 테스트는 looks가 null인 경로만 본다 — 로비 조회가 실제로 성공했을 때
         /// (<see cref="DodgeRuleSystem.Initialize"/>가 roomDataStore.looks를 그대로 넘기는 경로)는

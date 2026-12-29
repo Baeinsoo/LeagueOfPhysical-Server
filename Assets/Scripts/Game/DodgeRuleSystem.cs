@@ -7,7 +7,7 @@ namespace LOP
     /// Dodge 룰(서버). 참가자마다 맵의 자리에 몸을 세우고 목숨을 준다. 산 사람이 한 명 이하가 되면 끝나고,
     /// 등수는 탈락 순서의 역순이다(스펙 §1). 맞음·탈락 자체는 DodgeHazardSystem이 정한다.
     /// </summary>
-    public class DodgeRuleSystem : IGameRuleSystem, ISettledResults
+    public class DodgeRuleSystem : IGameRuleSystem, ISettledResults, IMatchDecision
     {
         // 맵에 SpawnPoint가 없을 때만 쓰는 폴백 간격(m). 겹쳐 세우면 누가 누군지 안 보인다.
         private const float FallbackSpacingX = 2f;
@@ -125,7 +125,11 @@ namespace LOP
 
         // 둘 이상이면 "한 명 남음", 혼자면(최소 인원 1 — 혼자 연습) "탈락"으로 갈린다. 갈린 뒤 여운이 지나면 끝.
         public static bool MatchOver(int players, int alive, long lastEliminationTick, long now) =>
-            players >= 1 && alive <= (players >= 2 ? 1 : 0) && now - lastEliminationTick >= EndGraceTicks;
+            Decided(players, alive) && now - lastEliminationTick >= EndGraceTicks;
+
+        public static bool Decided(int players, int alive) => players >= 1 && alive <= (players >= 2 ? 1 : 0);
+
+        public bool IsDecided => Decided(entityIdToUserId.Count, state.AliveCount);
 
         // 50Hz × 5분. 슬라이스 3의 서든데스가 판을 끝내기 전까지의 안전 상한.
         public long MatchDurationTicks => 15000;

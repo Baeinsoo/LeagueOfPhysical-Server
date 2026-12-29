@@ -743,9 +743,9 @@ namespace LOP.Tests
                 //  공유 과녁: 둘 다 맞고, 점수는 안 오르고(라운드 마감 전), 기록판에 둘 다 남는다.
                 Assert.AreEqual(0, f.ScoreOf("e1"));
                 Assert.AreEqual(0, f.ScoreOf("e2"));
-                Assert.IsTrue(roundLog.TryGet(0, "e1", out _, out float d1));
-                Assert.IsTrue(roundLog.TryGet(0, "e2", out _, out float d2));
-                Assert.Less(d1, d2);
+                Assert.IsTrue(roundLog.TryGet(0, "e1", out var d1));
+                Assert.IsTrue(roundLog.TryGet(0, "e2", out var d2));
+                Assert.Less(d1.Distance, d2.Distance);
                 //  사건의 points는 띠 점수(연출용) — 정중앙이면 가장 안쪽 띠 점수.
                 Assert.AreEqual(10, f.LastHitPoints());
                 Assert.AreEqual(2, f.HitEventCount());
@@ -764,12 +764,12 @@ namespace LOP.Tests
 
                 f.World.IngestRemoteShot(ShotBeside("e1", StartTick, target, 0.1f, 1.0f));
                 f.System.Tick(StartTick + 1, TickInterval);
-                Assert.IsTrue(f.RoundLog.TryGet(0, "e1", out Vector2 face1, out float d1));
+                Assert.IsTrue(f.RoundLog.TryGet(0, "e1", out var first));
 
                 f.System.Tick(StartTick + 2, TickInterval);
-                Assert.IsTrue(f.RoundLog.TryGet(0, "e1", out Vector2 face2, out float d2));
-                Assert.AreEqual(face1, face2);
-                Assert.AreEqual(d1, d2);
+                Assert.IsTrue(f.RoundLog.TryGet(0, "e1", out var second));
+                Assert.AreEqual(first.Face, second.Face);
+                Assert.AreEqual(first.Distance, second.Distance);
                 Assert.AreEqual(1, f.HitEventCount(), "한 화살이 두 번 판정됐다");
             }
         }
@@ -806,8 +806,8 @@ namespace LOP.Tests
                 f.World.IngestRemoteShot(ShotLandingAt("e2", round1Start, next, hitTick, 1.0f));
                 f.System.Tick(hitTick, TickInterval);
 
-                Assert.IsTrue(f.RoundLog.TryGet(1, "e2", out _, out _), "대조군이 안 맞았다 — 화살 설정이 틀렸다");
-                Assert.IsFalse(f.RoundLog.TryGet(1, "e1", out _, out _),
+                Assert.IsTrue(f.RoundLog.TryGet(1, "e2", out _), "대조군이 안 맞았다 — 화살 설정이 틀렸다");
+                Assert.IsFalse(f.RoundLog.TryGet(1, "e1", out _),
                     "지난 라운드 간격에 쏜 화살이 다음 라운드 과녁에 기록됐다");
                 Assert.AreEqual(1, f.HitEventCount());
             }
@@ -829,8 +829,8 @@ namespace LOP.Tests
                 f.World.IngestRemoteShot(ShotLandingAt("e2", StartTick, first, hitTick, 1.0f));
                 f.System.Tick(hitTick, TickInterval);
 
-                Assert.IsTrue(f.RoundLog.TryGet(0, "e2", out _, out _), "대조군이 안 맞았다 — 화살 설정이 틀렸다");
-                Assert.IsFalse(f.RoundLog.TryGet(0, "e1", out _, out _),
+                Assert.IsTrue(f.RoundLog.TryGet(0, "e2", out _), "대조군이 안 맞았다 — 화살 설정이 틀렸다");
+                Assert.IsFalse(f.RoundLog.TryGet(0, "e1", out _),
                     "판 시작 전에 쏜 화살이 첫 라운드 과녁에 기록됐다");
                 Assert.AreEqual(1, f.HitEventCount());
             }

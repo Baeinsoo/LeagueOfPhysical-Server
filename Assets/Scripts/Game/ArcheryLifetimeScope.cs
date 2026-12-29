@@ -41,6 +41,15 @@ namespace LOP
 
             builder.Register<ArcheryWaveState>(Lifetime.Singleton);
             builder.Register<ArcheryRoundLog>(Lifetime.Singleton);
+            builder.Register<ArcheryStandings>(Lifetime.Singleton);
+            builder.Register(c => c.Resolve<ArcheryConfigProvider>().GetTestBotFill(ArcheryTestBots.ReadFillTo), Lifetime.Singleton);
+            builder.Register(c => new ArcheryBotSystem(
+                c.Resolve<ArcheryWorld>(),
+                c.Resolve<GameFramework.World.EntityRegistry>(),
+                c.Resolve<ArcheryCourse>(),
+                c.Resolve<InputBufferSystem>(),
+                c.Resolve<IMatchSeed>().Value,
+                TickInterval), Lifetime.Singleton);
             builder.Register(c => new ArcheryHitSystem(
                 c.Resolve<ArcheryWorld>(),
                 c.Resolve<GameFramework.World.EntityRegistry>(),
@@ -55,10 +64,12 @@ namespace LOP
                 var world = c.Resolve<ArcheryWorld>();
                 return new ArcheryRoundSystem(
                     () => world.GameplayStartTick,
+                    () => world.Shots,
                     c.Resolve<GameFramework.World.EntityRegistry>(),
                     c.Resolve<GameFramework.World.WorldEventBuffer>(),
                     c.Resolve<ArcheryCourse>(),
-                    c.Resolve<ArcheryRoundLog>());
+                    c.Resolve<ArcheryRoundLog>(),
+                    c.Resolve<ArcheryStandings>());
             }, Lifetime.Singleton);
             builder.Register<ArcheryStateBroadcastSystem>(Lifetime.Singleton);
 
@@ -67,6 +78,9 @@ namespace LOP
             // 가므로 이 지연은 연출에만 걸린다.
             builder.RegisterBuildCallback(container =>
             {
+                //  봇 입력은 이번 틱 입력을 꺼내기 전(Begin)에 들어가 있어야 한다.
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(
+                    container.Resolve<ArcheryBotSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
                     container.Resolve<ArcheryHitSystem>());
                 //  같은 틱에 맞은 화살까지 셈에 넣으려고 판정 다음에 라운드를 닫는다.

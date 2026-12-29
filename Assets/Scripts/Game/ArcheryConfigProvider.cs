@@ -21,6 +21,15 @@ namespace LOP
             this.roomDataStore = roomDataStore;
         }
 
+        /// <summary>시험용 봇 채우기 — 랭크 판에는 넣지 않는다. 봇이 섞인 판은 연습으로 쳐서 랭크 점수가 안 남는다.</summary>
+        public ArcheryTestBotFill GetTestBotFill(System.Func<int> read) => new ArcheryTestBotFill(() => IsRanked() ? 0 : read());
+
+        private bool IsRanked()
+        {
+            var queue = roomDataStore.match == null ? null : md.Tables.TbQueue.GetOrDefault(roomDataStore.match.queueId);
+            return queue != null && queue.HasVisibleRank;
+        }
+
         public ArcheryConfig Get()
         {
             //  설정은 맵마다 다르다 — 같은 활쏘기라도 사거리 맵과 원형 맵은 과녁이 다르게 뜬다.
@@ -145,7 +154,8 @@ namespace LOP
                 //  0이면 예전 화살 속도(ArcheryAimSystem.MinSpeed/MaxSpeed)다 — 한 발 승부만 느리게 적는다.
                 r.ArrowMinSpeedMps, r.ArrowMaxSpeedMps, catapult,
                 courseKind == ArcheryCourseKind.Catapult && apple.HasValue && body.HasValue
-                    ? new ArcheryAppleMan(apple.Value, body.Value) : null);
+                    ? new ArcheryAppleMan(apple.Value, body.Value) : null,
+                r.ShakeSettleDegrees, r.ShakeSettleFromS, r.ShakeSettleEndS);
         }
 
         //  그 과녁 종류의 띠를 중심에서 바깥 순서로 모은다. 순서가 뒤집히면 바깥 띠가 먼저

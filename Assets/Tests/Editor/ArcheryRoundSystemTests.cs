@@ -11,19 +11,22 @@ namespace LOP.Tests
         const float TickInterval = 0.02f;
         const long Start = 1000;
 
-        //  라운드 둘: 250틱 노출 + 200틱 간격, 둘째는 ×2. 순서 계산에 씬이 필요 없다.
-        static ArcheryCourse Course()
+        //  라운드 셋: 250틱 노출 + 200틱 간격. 순서 계산에 씬이 필요 없다. 10 m를 가장 느린 화살(60 m/s)이 9틱에 난다.
+        static ArcheryCourse Course(int players)
         {
             var stands = new List<ArcheryRangeStand>
             {
                 new ArcheryRangeStand(0, 10f, 250, 0f, 0f),
-                new ArcheryRangeStand(0, 10f, 250, 0f, 0f, 0f, 0f, pointsMultiplier: 2),
+                new ArcheryRangeStand(0, 10f, 250, 0f, 0f),
+                new ArcheryRangeStand(0, 10f, 250, 0f, 0f),
             };
             var range = new ArcheryRangeSettings(default, stands, 200);
             var config = new ArcheryConfig(120, 3, 5, 3.5f, 0.3f, 0.6f, 1.2f, 0f, 1f,
                                            1.2f, 2.5f, 0f, 1.2f, 2.4f, 12, 20,
                                            new List<ArcheryTargetKind>(), ArcheryCourseKind.ShootOff, 0, range);
-            return new ArcheryCourse(config, new Seed(), new string[0], TickInterval, () => null);
+            var course = new ArcheryCourse(config, new Seed(), new string[0], TickInterval, () => null);
+            course.SetRosterCount(players);
+            return course;
         }
 
         sealed class Fixture
@@ -31,22 +34,35 @@ namespace LOP.Tests
             public EntityRegistry Registry = new EntityRegistry();
             public WorldEventBuffer Events = new WorldEventBuffer();
             public ArcheryRoundLog Log = new ArcheryRoundLog();
-            public ArcheryCourse Course = Course();
+            public ArcheryStandings Standings = new ArcheryStandings();
+            public List<ArcheryShot> Arrows = new List<ArcheryShot>();
+            public ArcheryCourse Course;
             public ArcheryRoundSystem System;
             public long StartTick = Start;
 
             public Fixture(params string[] archers)
             {
+                Course = ArcheryRoundSystemTests.Course(archers.Length);
                 foreach (var id in archers)
                 {
                     var e = new Entity(id);
                     e.Add(new ArcheryScore());
+                    e.Add(new ArcheryQuiver { Remaining = 1, RefilledWave = 0 });
                     Registry.Add(e);
                 }
-                System = new ArcheryRoundSystem(() => StartTick, Registry, Events, Course, Log);
+                System = new ArcheryRoundSystem(() => StartTick, () => Arrows, Registry, Events, Course, Log, Standings);
             }
 
-            public int Score(string id) => Registry.Get(id).Get<ArcheryScore>().Value;
+            public ArcheryScore Score(string id) => Registry.Get(id).Get<ArcheryScore>();
+
+            public void Hit(int round, string id, int points, float distance = 0.1f)
+                => Log.Record(round, id, new ArcheryRoundLog.Impact(new Vector2(distance, 0f), distance, points));
+
+            public void Shoot(string id, long tick)
+            {
+                Registry.Get(id).Get<ArcheryQuiver>().Remaining = 0;
+                Arrows.Add(new ArcheryShot(id, tick, Vector3.zero, Vector3.forward * 60f));
+            }
 
             public List<ArcheryRoundResultEvent> Results()
             {
@@ -60,68 +76,120 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void 마감_틱_전에는_아무_일도_없다()
+        public void 시간이_남고_덜_쏜_사람이_있으면_안_닫는다()
         {
             var f = new Fixture("a", "b");
-            f.Log.Record(0, "a", Vector2.zero, 0.1f);
+            f.Shoot("a", Start + 10);
+            f.Hit(0, "a", 9);
             f.System.Tick(Start + 249, TickInterval);
             Assert.AreEqual(0, f.Results().Count);
-            Assert.AreEqual(0, f.Score("a"));
         }
 
         [Test]
-        public void 마감_틱에_순위_점수를_주고_사건을_낸다()
+        public void 시간이_다_되면_1등보다_못_쏜_만큼_바늘이_내려온다()
         {
             var f = new Fixture("a", "b", "c");
-            f.Log.Record(0, "a", new Vector2(0.2f, 0f), 0.2f);
-            f.Log.Record(0, "b", new Vector2(0.05f, 0f), 0.05f);
+            f.Hit(0, "a", 7, 0.2f);
+            f.Hit(0, "b", 9, 0.05f);
             f.System.Tick(Start + 250, TickInterval);
 
-            Assert.AreEqual(1, f.Score("a"));
-            Assert.AreEqual(2, f.Score("b"));
-            Assert.AreEqual(0, f.Score("c"));
-            var results = f.Results();
-            Assert.AreEqual(1, results.Count);
-            Assert.AreEqual(0, results[0].roundIndex);
-            Assert.AreEqual(3, results[0].placements.Count);
-            Assert.AreEqual("b", results[0].placements[0].ShooterId);
+            Assert.AreEqual(2, f.Score("a").Lost);
+            Assert.AreEqual(0, f.Score("b").Lost);
+            Assert.AreEqual(3, f.Score("c").Lost);   // 빗나감 — 최대 세 칸
+            Assert.AreEqual(9, f.Score("b").Gained);
+            Assert.AreEqual("b", f.Results()[0].placements[0].ShooterId);
+            Assert.AreEqual(9, f.Results()[0].placements[0].Points);
         }
 
         [Test]
-        public void 같은_라운드는_한_번만_닫는다()
+        public void 모두_쏘고_화살이_다_닿으면_바로_닫고_다음_라운드가_당겨진다()
         {
             var f = new Fixture("a", "b");
-            f.Log.Record(0, "a", Vector2.zero, 0.1f);
-            f.System.Tick(Start + 250, TickInterval);
-            f.System.Tick(Start + 250, TickInterval);
-            f.System.Tick(Start + 251, TickInterval);
-            Assert.AreEqual(1, f.Score("a"));
+            f.Shoot("a", Start + 60);
+            f.Hit(0, "a", 9);
+            f.Shoot("b", Start + 80);   // 빗나가 날아가는 중
+            f.System.Tick(Start + 85, TickInterval);
+            Assert.AreEqual(0, f.Results().Count);
+
+            f.System.Tick(Start + 95, TickInterval);
+            Assert.AreEqual(1, f.Results().Count);
+            Assert.AreEqual(Start + 95 + 200, f.Course.RoundStartTick(1, Start));
+        }
+
+        [Test]
+        public void 지난_라운드에_비운_화살통으로_다음_라운드가_닫히지_않는다()
+        {
+            var f = new Fixture("a");
+            f.Shoot("a", Start + 60);
+            f.System.Tick(Start + 95, TickInterval);
+            f.System.Tick(Start + 95 + 200, TickInterval);   // 다음 라운드가 막 섰고 화살통은 아직 옛것
             Assert.AreEqual(1, f.Results().Count);
         }
 
         [Test]
-        public void 마감_틱을_건너뛰어도_밀린_라운드를_모두_닫는다()
+        public void 틱을_건너뛰어도_밀린_라운드를_모두_닫고_같은_라운드는_한_번만_닫는다()
         {
             var f = new Fixture("a", "b");
-            f.Log.Record(0, "a", Vector2.zero, 0.1f);
-            f.Log.Record(1, "a", Vector2.zero, 0.1f);
-            //  라운드 1 마감 = 1000 + 450 + 250 = 1700. 그 뒤 틱 하나로 둘 다 닫혀야 한다.
             f.System.Tick(Start + 800, TickInterval);
-            Assert.AreEqual(1 + 2, f.Score("a"));
+            f.System.Tick(Start + 801, TickInterval);
             Assert.AreEqual(2, f.Results().Count);
-            Assert.AreEqual(2, f.Results()[1].multiplier);
+            Assert.AreEqual(Start + 700, f.Course.ClosedTicks[1]);
         }
 
         [Test]
-        public void 판_도중_나간_사람은_순위에서_빠진다()
+        public void 칸을_다_쓰면_떨어지고_한_명_남으면_승부가_난다()
+        {
+            var f = new Fixture("a", "b");
+            f.Score("b").Lost = ArcheryNeedle.StartSteps(2) - 1;
+            f.Hit(0, "a", 10);
+            f.System.Tick(Start + 250, TickInterval);
+
+            Assert.IsTrue(f.Standings.IsOut("b"));
+            Assert.AreEqual(ArcheryNeedle.StartSteps(2), f.Score("b").Lost);
+            Assert.AreEqual(Start + 250, f.Standings.DecidedTick);
+
+            f.System.Tick(Start + 2000, TickInterval);
+            Assert.AreEqual(1, f.Results().Count, "승부가 난 뒤엔 라운드를 더 닫지 않는다");
+        }
+
+        [Test]
+        public void 떨어진_사람은_다음_라운드_결과에_없고_기다려_주지도_않는다()
         {
             var f = new Fixture("a", "b", "c");
-            f.Log.Record(0, "a", Vector2.zero, 0.1f);
-            f.Registry.Remove("c");
+            f.Score("c").Lost = ArcheryNeedle.StartSteps(3) - 1;
+            f.Hit(0, "a", 10);
+            f.Hit(0, "b", 10);
             f.System.Tick(Start + 250, TickInterval);
-            //  인원 2명 → 1등 1점.
-            Assert.AreEqual(1, f.Score("a"));
-            Assert.AreEqual(2, f.Results()[0].placements.Count);
+            Assert.IsNull(f.Standings.DecidedTick);
+
+            long second = f.Course.RoundStartTick(1, Start);
+            foreach (var id in new[] { "a", "b" })
+            {
+                f.Registry.Get(id).Get<ArcheryQuiver>().RefilledWave = 1;
+                f.Shoot(id, second + 20);
+            }
+            f.System.Tick(second + 60, TickInterval);
+            Assert.AreEqual(2, f.Results().Count);
+            Assert.AreEqual(2, f.Results()[1].placements.Count);
+        }
+
+        [Test]
+        public void 마지막_라운드까지_버티면_거기서_승부가_난다()
+        {
+            var f = new Fixture("a", "b");
+            f.System.Tick(Start + 450 * 2 + 250, TickInterval);
+            Assert.AreEqual(3, f.Results().Count);
+            Assert.AreEqual(Start + 450 * 2 + 250, f.Standings.DecidedTick);
+        }
+
+        [Test]
+        public void 혼자면_칸을_다_써야_끝난다()
+        {
+            var f = new Fixture("a");
+            f.Hit(0, "a", 8);
+            f.System.Tick(Start + 250, TickInterval);
+            Assert.AreEqual(2, f.Score("a").Lost);
+            Assert.IsNull(f.Standings.DecidedTick);
         }
 
         [Test]
@@ -131,6 +199,21 @@ namespace LOP.Tests
             f.StartTick = long.MaxValue;
             f.System.Tick(5000, TickInterval);
             Assert.AreEqual(0, f.Results().Count);
+        }
+
+        [Test]
+        public void 등수는_버틴_사람의_남은_칸_다음은_마지막_화살_떨어진_사람은_늦은_순()
+        {
+            var s = new ArcheryStandings();
+            s.MarkOut("early", 2);
+            s.MarkOut("late", 5);
+            s.SetLastDistance("near", 0.1f);
+            s.SetLastDistance("far", 0.3f);
+            Assert.Less(s.Compare("far", 5, "near", 4), 0);
+            Assert.Less(s.Compare("near", 4, "far", 4), 0);
+            Assert.Less(s.Compare("far", 1, "late", 0), 0);
+            Assert.Less(s.Compare("late", 0, "early", 0), 0);
+            Assert.AreEqual(0, s.Compare("early", 0, "early", 0));
         }
     }
 }

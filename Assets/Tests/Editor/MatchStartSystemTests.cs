@@ -99,10 +99,10 @@ namespace LOP.Tests
             return (system, world, me, ready);
         }
 
-        [TestCase(11, 8, 525)]
-        [TestCase(12, 8, 525)]
-        [TestCase(11, 2, 255)]
-        [TestCase(13, 8, 525)]
+        [TestCase(11, 8, 465)]
+        [TestCase(12, 8, 465)]
+        [TestCase(11, 2, 250)]
+        [TestCase(13, 8, 465)]
         [TestCase(99, 8, 250)]
         public void 준비되면_선수_소개만큼_뒤에_출발한다(int gameModeId, int bodies, long lead)
         {
@@ -125,7 +125,7 @@ namespace LOP.Tests
             system.Tick(1000, 0.02f);
             world.EntityRegistry.Remove("p3");
             system.Tick(1001, 0.02f);
-            Assert.AreEqual(1525, world.GameplayStartTick);
+            Assert.AreEqual(1465, world.GameplayStartTick);
         }
 
         [Test]
@@ -136,7 +136,7 @@ namespace LOP.Tests
             system.Tick(tick, 0.02f);
             //  상한은 환경(로컬·실서비스)마다 달라 확정될 때까지 민다.
             while (world.GameplayStartTick == long.MaxValue && tick < 40000) system.Tick(++tick, 0.02f);
-            Assert.AreEqual(tick + 525, world.GameplayStartTick);
+            Assert.AreEqual(tick + 465, world.GameplayStartTick);
         }
     }
 }

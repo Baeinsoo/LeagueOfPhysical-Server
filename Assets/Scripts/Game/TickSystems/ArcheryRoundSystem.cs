@@ -110,13 +110,14 @@ namespace LOP
             var placements = ArcheryShootOffRanking.Rank(shots);
             int players = course.RosterCount;
             int best = ArcherySteps.BestOf(placements, players);
+            int tenPush = ArcherySteps.TenPushOf(placements, players, course.TenPushSteps);
             int alive = 0;
             int mostLost = 0;
             foreach (var p in placements)
             {
                 var score = entityRegistry.Get(p.ShooterId).Get<ArcheryScore>();
                 score.Gained += p.Points;
-                int lost = Mathf.Min(score.Lost + ArcherySteps.LossOf(p.Points, best), ArcherySteps.StartSteps(players));
+                int lost = Mathf.Min(score.Lost + ArcherySteps.LossOf(p.Points, best, tenPush), ArcherySteps.StartSteps(players));
                 mostLost = Mathf.Max(mostLost, lost - score.Lost);
                 score.Lost = lost;
                 if (ArcherySteps.IsOut(players, score.Lost))
@@ -131,7 +132,7 @@ namespace LOP
 
             bool decided = alive <= (players > 1 ? 1 : 0) || round == course.StepCount - 1;
             course.CloseNextRound(tick, ArcheryResultShow.GapTicks(placements.Count, mostLost, alive < placements.Count,
-                                                                  decided, tickInterval));
+                                                                  decided, tickInterval, tenPush > 0));
             eventBuffer.Append(new ArcheryRoundResultEvent(round, course.MultiplierAt(round), placements));
             log.Forget(round);
 

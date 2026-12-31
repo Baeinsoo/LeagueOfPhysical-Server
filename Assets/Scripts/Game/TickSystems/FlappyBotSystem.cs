@@ -67,6 +67,10 @@ namespace LOP
                 {
                     pilots[i].Think(tick, FlappyBotBodyOf.Read(bird, config), out flap, out dash);
                 }
+                else if (world.GameplayStartTick - tick == 2 + 2 * i)
+                {
+                    pilots[i].Prepare(world.GameplayStartTick, FlappyBotBodyOf.Read(bird, config));   // 봇마다 두 틱씩 떨어뜨려 미리 생각한다
+                }
                 //  번호는 사람 입력처럼 하나씩 올린다 — 입력 시스템이 번호 틈을 유실로 센다.
                 inputBufferSystem.Enqueue(buffer, tick, new InputCommand { SequenceNumber = sequence, Jump = flap, Dash = dash });
             }

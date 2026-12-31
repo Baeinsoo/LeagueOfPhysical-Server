@@ -4,8 +4,8 @@ using UnityEngine;
 namespace LOP
 {
     /// <summary>
-    /// 물풍선 양궁의 라운드를 닫는다. 시간이 다 됐거나 남은 사람이 모두 쏘고 화살이 다 닿았으면 닫고,
-    /// 1등보다 못 쏜 만큼 바늘을 내리고 결과 사건을 낸다. <b>서버에서만 돈다.</b>
+    /// 절벽 양궁의 라운드를 닫는다. 시간이 다 됐거나 남은 사람이 모두 쏘고 화살이 다 닿았으면 닫고,
+    /// 1등보다 못 쏜 만큼 발판을 벌리고 결과 사건을 낸다. <b>서버에서만 돈다.</b>
     /// </summary>
     public class ArcheryRoundSystem : GameFramework.Runner.ITickSystem
     {
@@ -55,7 +55,7 @@ namespace LOP
                     return;
                 }
                 long closeTick = early ? tick : timeUp;
-                Close(nextRound, closeTick);
+                Close(nextRound, closeTick, deltaTime);
                 nextRound++;
             }
         }
@@ -93,7 +93,7 @@ namespace LOP
             return true;
         }
 
-        private void Close(int round, long tick)
+        private void Close(int round, long tick, float tickInterval)
         {
             shots.Clear();
             foreach (var entity in entityRegistry.All)
@@ -109,14 +109,17 @@ namespace LOP
 
             var placements = ArcheryShootOffRanking.Rank(shots);
             int players = course.RosterCount;
-            int best = ArcheryNeedle.BestOf(placements, players);
+            int best = ArcherySteps.BestOf(placements, players);
             int alive = 0;
+            int mostLost = 0;
             foreach (var p in placements)
             {
                 var score = entityRegistry.Get(p.ShooterId).Get<ArcheryScore>();
                 score.Gained += p.Points;
-                score.Lost = Mathf.Min(score.Lost + ArcheryNeedle.LossOf(p.Points, best), ArcheryNeedle.StartSteps(players));
-                if (ArcheryNeedle.IsOut(players, score.Lost))
+                int lost = Mathf.Min(score.Lost + ArcherySteps.LossOf(p.Points, best), ArcherySteps.StartSteps(players));
+                mostLost = Mathf.Max(mostLost, lost - score.Lost);
+                score.Lost = lost;
+                if (ArcherySteps.IsOut(players, score.Lost))
                 {
                     standings.MarkOut(p.ShooterId, round);
                 }
@@ -126,11 +129,13 @@ namespace LOP
                 }
             }
 
-            course.CloseNextRound(tick);
+            bool decided = alive <= (players > 1 ? 1 : 0) || round == course.StepCount - 1;
+            course.CloseNextRound(tick, ArcheryResultShow.GapTicks(placements.Count, mostLost, alive < placements.Count,
+                                                                  decided, tickInterval));
             eventBuffer.Append(new ArcheryRoundResultEvent(round, course.MultiplierAt(round), placements));
             log.Forget(round);
 
-            if (alive <= (players > 1 ? 1 : 0) || round == course.StepCount - 1)
+            if (decided)
             {
                 standings.Decide(tick);
             }

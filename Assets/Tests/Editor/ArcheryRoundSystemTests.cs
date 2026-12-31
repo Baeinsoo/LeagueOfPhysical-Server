@@ -12,7 +12,7 @@ namespace LOP.Tests
         const long Start = 1000;
 
         //  라운드 셋: 250틱 노출 + 200틱 간격. 순서 계산에 씬이 필요 없다. 10 m를 가장 느린 화살(60 m/s)이 9틱에 난다.
-        static ArcheryCourse Course(int players)
+        static ArcheryCourse Course(int players, int tenPush = 0)
         {
             var stands = new List<ArcheryRangeStand>
             {
@@ -23,7 +23,8 @@ namespace LOP.Tests
             var range = new ArcheryRangeSettings(default, stands, 200);
             var config = new ArcheryConfig(120, 3, 5, 3.5f, 0.3f, 0.6f, 1.2f, 0f, 1f,
                                            1.2f, 2.5f, 0f, 1.2f, 2.4f, 12, 20,
-                                           new List<ArcheryTargetKind>(), ArcheryCourseKind.ShootOff, 0, range);
+                                           new List<ArcheryTargetKind>(), ArcheryCourseKind.ShootOff, 0, range,
+                                           tenPushSteps: tenPush);
             var course = new ArcheryCourse(config, new Seed(), new string[0], TickInterval, () => null);
             course.SetRosterCount(players);
             return course;
@@ -40,9 +41,11 @@ namespace LOP.Tests
             public ArcheryRoundSystem System;
             public long StartTick = Start;
 
-            public Fixture(params string[] archers)
+            public Fixture(params string[] archers) : this(0, archers) { }
+
+            public Fixture(int tenPush, string[] archers)
             {
-                Course = ArcheryRoundSystemTests.Course(archers.Length);
+                Course = ArcheryRoundSystemTests.Course(archers.Length, tenPush);
                 foreach (var id in archers)
                 {
                     var e = new Entity(id);
@@ -99,6 +102,22 @@ namespace LOP.Tests
             Assert.AreEqual(9, f.Score("b").Gained);
             Assert.AreEqual("b", f.Results()[0].placements[0].ShooterId);
             Assert.AreEqual(9, f.Results()[0].placements[0].Points);
+        }
+
+        [Test]
+        public void 누가_10점을_쏘면_못_쏜_사람은_한_칸_더_잃고_결과도_그만큼_길다()
+        {
+            var f = new Fixture(1, new[] { "a", "b", "c", "d" });
+            f.Hit(0, "a", 10);
+            f.Hit(0, "b", 10);
+            f.Hit(0, "c", 9);
+            f.System.Tick(Start + 250, TickInterval);
+
+            Assert.AreEqual(0, f.Score("a").Lost);
+            Assert.AreEqual(0, f.Score("b").Lost);
+            Assert.AreEqual(2, f.Score("c").Lost);
+            Assert.AreEqual(4, f.Score("d").Lost);
+            Assert.AreEqual(ArcheryResultShow.GapTicks(4, 4, false, false, TickInterval, tenPush: true), f.Course.ClosedGaps[0]);
         }
 
         [Test]

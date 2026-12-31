@@ -61,5 +61,18 @@ namespace LOP.Tests
             Assert.AreEqual(5, snap.ArcheryLost);
             Assert.AreEqual(21, snap.Score);
         }
+
+        [TestCase(0, 3, 4)]    // 셋째 라운드(3)를 다 썼다
+        [TestCase(1, 3, 0)]
+        [TestCase(0, -1, 0)]   // 아직 한 번도 안 채웠다
+        public void 화살을_다_쓴_라운드를_싣는다(int remaining, int round, int expected)
+        {
+            var registry = new GameFramework.World.EntityRegistry();
+            var body = Body("archer");
+            body.Add(new ArcheryQuiver { Remaining = remaining, RefilledWave = round });
+            registry.Add(body);
+
+            Assert.AreEqual(expected, SnapOf(registry, "archer").ArcherySpentRound);
+        }
     }
 }

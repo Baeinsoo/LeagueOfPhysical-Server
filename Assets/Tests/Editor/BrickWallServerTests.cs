@@ -387,7 +387,7 @@ namespace LOP.Tests
         }
 
         // 통신이 잠깐 끊기면 입력이 늦게 닿는다. 내 화면은 이미 깨 놓았으므로, 서버가 도착한 틱으로 재면
-        // "내 화면에선 안 식었는데 서버에선 식어서" 네 층이 깨졌다가 되돌아온다. 그래서 누른 틱으로 잰다.
+        // "내 화면에선 안 식었는데 서버에선 식어서" 여러 층이 깨졌다가 되돌아온다. 그래서 누른 틱으로 잰다.
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(BrickConfig.LateSwipeTicks)]
@@ -401,7 +401,7 @@ namespace LOP.Tests
 
             Send(buffer, 100, 100 + late, Aim(p, f.Match.Current(p).Answer));
             system.Tick(100 + late, 0.02f);
-            Assert.AreEqual((10, 5, 1), (p.Idx, p.Combo, p.Megas), "딱 식기 직전에 눌렀으니 네 층이 깨진다");
+            Assert.AreEqual((8, 5, 1), (p.Idx, p.Combo, p.Megas), "딱 식기 직전에 눌렀으니 두 층이 깨진다");
             Assert.AreEqual(100, p.LastTick);
 
             buffer.LateCommands.Clear();

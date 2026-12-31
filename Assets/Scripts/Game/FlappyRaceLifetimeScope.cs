@@ -63,6 +63,24 @@ namespace LOP
                 c.Resolve<FlappyLiftField>(), c.Resolve<FlappyRockfallField>(), c.Resolve<FlappyMoteField>(),
                 c.Resolve<FlappyFlapComboSystem>(),
                 c.Resolve<FlappyCycleMoverField>(), c.Resolve<FlappyPathMoverField>()), Lifetime.Singleton);
+            //  시험용 봇 — 채울 인원은 env(에디터는 메뉴)로 켠다. 꺼져 있으면 명단이 비어 봇 시스템은 아무 일도 안 한다.
+            builder.Register<FlappyBotRoster>(Lifetime.Singleton);
+            builder.Register(c =>
+            {
+                var store = c.Resolve<IRoomDataStore>();
+                var md = c.Resolve<LOP.MasterData.LOPMasterData>();
+                return new FlappyTestBotFill(FlappyTestBots.ReadFillTo, () => store.match != null && md.Tables.TbQueue.GetOrDefault(store.match.queueId) is { HasVisibleRank: true });
+            }, Lifetime.Singleton);
+            builder.Register(c => new FlappyBotSystem(
+                c.Resolve<GameFramework.World.EntityRegistry>(),
+                (FlappyWorld)c.Resolve<GameFramework.World.IWorld>(),
+                c.Resolve<FlappyBotRoster>(),
+                c.Resolve<FlappyConfig>(),
+                c.Resolve<FlappyMapRulesField>(),
+                c.Resolve<FlappyPathMoverField>(),
+                c.Resolve<InputBufferSystem>(),
+                c.Resolve<IMatchSeed>(),
+                LayerMask.GetMask("Default", FlappyHologram.LayerName)), Lifetime.Singleton);
             builder.Register<ICharacterCreator, FlappyBirdCreator>(Lifetime.Singleton);
             builder.Register<IGameRuleSystem, FlappyRaceRuleSystem>(Lifetime.Singleton);
 
@@ -79,6 +97,8 @@ namespace LOP
             //  잡히면 추격자 뒤일 때 그 고비를 영영 놓친다).
             builder.RegisterBuildCallback(container =>
             {
+                //  봇 입력은 사람 입력이 처리되기 전(Begin)에 넣어야 같은 틱에 쓰인다.
+                runner.RegisterSystem<LOP.Event.LOPRunner.Update.Begin>(container.Resolve<FlappyBotSystem>());
                 runner.RegisterSystem<LOP.Event.LOPRunner.Update.End>(
                     container.Resolve<FinishTrackingSystem>());
                 //  월드가 이번 틱 연속 수를 정한 뒤(End 페이즈) 본다. 등록이 빠지면 고비가 늘 0이다 — 판은 멀쩡해 눈에 안 띈다.

@@ -24,6 +24,8 @@ namespace LOP
         private readonly FinishTrackingSystem finishSystem;
         private readonly FlappyChaserSystem chaserSystem;
         private readonly FlappyComboTallySystem comboTally;
+        private readonly FlappyTestBotFill botFill;
+        private readonly FlappyBotRoster roster;
 
         //  등수를 답할 때 통과 기록(entityId)을 userId로 옮기고, 못 들어온 사람의 몸을 되찾는 데 쓴다.
         private readonly Dictionary<string, string> entityIdToUserId = new Dictionary<string, string>();
@@ -37,7 +39,8 @@ namespace LOP
                                     GameFramework.World.EntityRegistry entityRegistry,
                                     FinishTrackingSystem finishSystem,
                                     FlappyChaserSystem chaserSystem,
-                                    FlappyComboTallySystem comboTally)
+                                    FlappyComboTallySystem comboTally,
+                                    FlappyTestBotFill botFill = null, FlappyBotRoster roster = null)
         {
             this.roomDataStore = roomDataStore;
             this.entitySpawner = entitySpawner;
@@ -45,12 +48,15 @@ namespace LOP
             this.finishSystem = finishSystem;
             this.chaserSystem = chaserSystem;
             this.comboTally = comboTally;
+            this.botFill = botFill;
+            this.roster = roster ?? new FlappyBotRoster();
         }
 
         public void Initialize()
         {
             //  나가 있는 사람의 완주는 기다리지 않는다(몸이 입력 없이 서 있어 결승에 못 간다).
-            finishSystem.IsAwayEntity = id => entityIdToUserId.TryGetValue(id, out var u) && IsAway(u);
+            //  봇도 기다리지 않는다 — 사람이 다 들어왔는데 느린 봇 때문에 화면이 멈춰 있으면 안 된다.
+            finishSystem.IsAwayEntity = id => roster.Contains(id) || (entityIdToUserId.TryGetValue(id, out var u) && IsAway(u));
             //  마커가 없으면 여기서 크게 터뜨린다 — 결승선을 짐작해 세우면 판이 엉뚱한 데서 끝나거나
             //  영영 안 끝나는데, 둘 다 조용히 굴러가 원인을 찾기 어렵다. 실제 판정은 추적 시스템이
             //  같은 마커를 다시 찾아서 한다(형상 기준이라 좌표가 아니라 바운드가 필요해서다).
@@ -58,6 +64,7 @@ namespace LOP
 
             //  지난 판이 남아 있으면 이번 판 등수 꼬리에 "나간 사람"으로 둔갑해 붙는다.
             entityIdToUserId.Clear();
+            roster.Clear();
 
             //  시작 지점은 맵이 정한다 — 룰이 좌표를 들고 있으면 맵을 새로 만들 때마다 룰을 고쳐야 한다.
             //  비활성 마커까지 찾는다: 마커는 보일 필요가 없어 꺼 둘 수도 있다.
@@ -69,21 +76,31 @@ namespace LOP
             }
 
             var playerList = roomDataStore.match.playerList;
-            for (int i = 0; i < playerList.Length; i++)
+            int fill = botFill?.Read() ?? 0;
+            int botCount = MountedArcheryBots.CountToAdd(fill, playerList.Length);
+            if (fill > 0)
             {
+                Debug.Log($"[TestBots] fillTo={fill} humans={playerList.Length} bots={botCount}");
+            }
+            for (int i = 0; i < playerList.Length + botCount; i++)
+            {
+                //  봇은 사람 다음 번호의 자리를 쓴다.
+                int botNumber = i - playerList.Length + 1;
+                string userId = botNumber > 0 ? MountedArcheryBots.UserIdFor(botNumber) : playerList[i];
                 //  자리가 사람보다 적으면 앞에서부터 다시 쓴다. 겹쳐 서긴 해도 아무도 맵 밖에 나지 않는다.
                 Vector3 position = slots.Count > 0
                     ? slots[i % slots.Count]
                     : new Vector3(0f, i * SpawnSpacingY, 0f);
 
                 string entityId = entitySpawner.GenerateEntityId();
-                entityIdToUserId[entityId] = playerList[i];
+                entityIdToUserId[entityId] = userId;
+                if (botNumber > 0) { roster.Add(entityId, botNumber); }
                 finishSystem.Watch(entityId);
                 chaserSystem.Watch(entityId);
-                comboTally.Watch(entityId, playerList[i]);
+                comboTally.Watch(entityId, userId);
 
-                entitySpawner.Spawn(CreationDataFor(playerList[i], entityId, position,
-                    PlayerLookResolver.Resolve(roomDataStore.looks, playerList[i], i)));
+                entitySpawner.Spawn(CreationDataFor(userId, entityId, position,
+                    PlayerLookResolver.Resolve(roomDataStore.looks, userId, i)));
             }
         }
 
@@ -119,6 +136,7 @@ namespace LOP
         public void Deinitialize()
         {
             entityIdToUserId.Clear();
+            roster.Clear();
             finishSystem.Reset();
             chaserSystem.Reset();
             comboTally.Reset();

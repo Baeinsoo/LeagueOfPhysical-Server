@@ -156,5 +156,55 @@ namespace LOP.Tests
                 "래치가 100틱을 기억했다면 지금(100+여운)은 이미 끝나 있어야 한다 — " +
                 "다시 참이 된 틱(110)으로 갱신됐다면 아직 안 끝난 걸로 잘못 나온다");
         }
+
+        //  시험용 봇 — 결승선 마커가 있어야 Initialize가 돈다.
+        private static (Fixture f, FlappyBotRoster roster) BuildWithBots(int fillTo, bool ranked, params string[] humans)
+        {
+            var registry = new EntityRegistry();
+            var finish = new FinishTrackingSystem(registry);
+            var chaser = new FlappyChaserSystem(registry, new FakeWorld(), finish, Spawner(registry),
+                new FinishLineBounds(FinishAxis.X), Config(), new FlappyMapRulesField());
+            var roster = new FlappyBotRoster();
+            var rule = new FlappyRaceRuleSystem(new FakeRoomDataStore { match = new Match { playerList = humans } },
+                Spawner(registry), registry, finish, chaser, new FlappyComboTallySystem(registry),
+                new FlappyTestBotFill(() => fillTo, () => ranked), roster);
+            var marker = new UnityEngine.GameObject("finish").AddComponent<FinishLine>();
+            try { rule.Initialize(); }
+            finally { UnityEngine.Object.DestroyImmediate(marker.gameObject); }
+            return (new Fixture { Registry = registry, Finish = finish, Rule = rule }, roster);
+        }
+
+        [TestCase(4, false, 3)]
+        [TestCase(0, false, 0)]
+        [TestCase(4, true, 0, Description = "랭크 판에는 봇이 안 들어간다")]
+        public void 빈자리를_봇으로_채운다(int fillTo, bool ranked, int expected)
+        {
+            var (_, roster) = BuildWithBots(fillTo, ranked, "human");
+            Assert.AreEqual(expected, roster.Bots.Count);
+        }
+
+        [Test]
+        public void 사람이_다_들어오면_봇을_기다리지_않고_끝난다()
+        {
+            var (f, roster) = BuildWithBots(4, false, "human");
+            foreach (var bot in roster.Bots)
+            {
+                var body = new Entity(bot.entityId);
+                body.Add(new FinishState { FinishedTick = FinishState.NotFinished });
+                f.Registry.Add(body);
+            }
+            FinishedBird(f.Registry, "human-body", finishedTick: 100);
+            f.Finish.Watch("human-body");
+            f.Finish.Tick(100, 0.02f);
+            Assert.IsTrue(f.Finish.AllWatchedFinished);
+        }
+
+        [Test]
+        public void 판이_내려가면_봇_명단도_비운다()
+        {
+            var (f, roster) = BuildWithBots(4, false, "human");
+            f.Rule.Deinitialize();
+            Assert.AreEqual(0, roster.Bots.Count);
+        }
     }
 }

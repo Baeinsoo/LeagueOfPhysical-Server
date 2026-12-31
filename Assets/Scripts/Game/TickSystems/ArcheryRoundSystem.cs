@@ -131,8 +131,9 @@ namespace LOP
             }
 
             bool decided = alive <= (players > 1 ? 1 : 0) || round == course.StepCount - 1;
-            course.CloseNextRound(tick, ArcheryResultShow.GapTicks(placements.Count, mostLost, alive < placements.Count,
-                                                                  decided, tickInterval, tenPush > 0));
+            var show = new ArcheryResultShow(placements.Count, mostLost, someoneFalls: alive < placements.Count, tenPush > 0,
+                                             firstOrLast: round == 0 || round == course.StepCount - 1);
+            course.CloseNextRound(tick, show.GapTicks(decided, tickInterval));
             eventBuffer.Append(new ArcheryRoundResultEvent(round, course.MultiplierAt(round), placements));
             log.Forget(round);
 

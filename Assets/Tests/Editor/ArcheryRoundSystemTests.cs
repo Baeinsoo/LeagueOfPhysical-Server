@@ -86,7 +86,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void 시간이_다_되면_1등보다_못_쏜_만큼_바늘이_내려온다()
+        public void 시간이_다_되면_1등보다_못_쏜_만큼_발판이_벌어진다()
         {
             var f = new Fixture("a", "b", "c");
             f.Hit(0, "a", 7, 0.2f);
@@ -113,7 +113,28 @@ namespace LOP.Tests
 
             f.System.Tick(Start + 95, TickInterval);
             Assert.AreEqual(1, f.Results().Count);
-            Assert.AreEqual(Start + 95 + 200, f.Course.RoundStartTick(1, Start));
+            //  a가 9점이라 0점인 b가 세 칸 벌어지는 것까지 보여 주고 넘어간다.
+            int gap = ArcheryResultShow.GapTicks(2, 3, false, false, TickInterval);
+            Assert.AreEqual(gap, f.Course.ClosedGaps[0]);
+            Assert.AreEqual(Start + 95 + gap, f.Course.RoundStartTick(1, Start));
+        }
+
+        [Test]
+        public void 떨어진_사람이_있거나_승부가_나면_결과를_더_오래_보여_준다()
+        {
+            var f = new Fixture("a", "b", "c");
+            f.Score("c").Lost = ArcherySteps.StartSteps(3) - 1;
+            f.Hit(0, "a", 10);
+            f.Hit(0, "b", 10);
+            f.System.Tick(Start + 250, TickInterval);
+            Assert.AreEqual(ArcheryResultShow.GapTicks(3, 1, true, false, TickInterval), f.Course.ClosedGaps[0],
+                            "마지막 한 칸만 벌어지고 떨어진다");
+
+            f = new Fixture("a", "b");
+            f.Score("b").Lost = ArcherySteps.StartSteps(2) - 2;
+            f.Hit(0, "a", 10);
+            f.System.Tick(Start + 250, TickInterval);
+            Assert.AreEqual(ArcheryResultShow.GapTicks(2, 2, true, true, TickInterval), f.Course.ClosedGaps[0]);
         }
 
         [Test]
@@ -122,7 +143,7 @@ namespace LOP.Tests
             var f = new Fixture("a");
             f.Shoot("a", Start + 60);
             f.System.Tick(Start + 95, TickInterval);
-            f.System.Tick(Start + 95 + 200, TickInterval);   // 다음 라운드가 막 섰고 화살통은 아직 옛것
+            f.System.Tick(f.Course.RoundStartTick(1, Start), TickInterval);   // 다음 라운드가 막 섰고 화살통은 아직 옛것
             Assert.AreEqual(1, f.Results().Count);
         }
 
@@ -130,22 +151,23 @@ namespace LOP.Tests
         public void 틱을_건너뛰어도_밀린_라운드를_모두_닫고_같은_라운드는_한_번만_닫는다()
         {
             var f = new Fixture("a", "b");
-            f.System.Tick(Start + 800, TickInterval);
-            f.System.Tick(Start + 801, TickInterval);
+            long second = Start + 250 + ArcheryResultShow.GapTicks(2, 0, false, false, TickInterval) + 250;
+            f.System.Tick(second + 100, TickInterval);
+            f.System.Tick(second + 101, TickInterval);
             Assert.AreEqual(2, f.Results().Count);
-            Assert.AreEqual(Start + 700, f.Course.ClosedTicks[1]);
+            Assert.AreEqual(second, f.Course.ClosedTicks[1]);
         }
 
         [Test]
         public void 칸을_다_쓰면_떨어지고_한_명_남으면_승부가_난다()
         {
             var f = new Fixture("a", "b");
-            f.Score("b").Lost = ArcheryNeedle.StartSteps(2) - 1;
+            f.Score("b").Lost = ArcherySteps.StartSteps(2) - 1;
             f.Hit(0, "a", 10);
             f.System.Tick(Start + 250, TickInterval);
 
             Assert.IsTrue(f.Standings.IsOut("b"));
-            Assert.AreEqual(ArcheryNeedle.StartSteps(2), f.Score("b").Lost);
+            Assert.AreEqual(ArcherySteps.StartSteps(2), f.Score("b").Lost);
             Assert.AreEqual(Start + 250, f.Standings.DecidedTick);
 
             f.System.Tick(Start + 2000, TickInterval);
@@ -156,7 +178,7 @@ namespace LOP.Tests
         public void 떨어진_사람은_다음_라운드_결과에_없고_기다려_주지도_않는다()
         {
             var f = new Fixture("a", "b", "c");
-            f.Score("c").Lost = ArcheryNeedle.StartSteps(3) - 1;
+            f.Score("c").Lost = ArcherySteps.StartSteps(3) - 1;
             f.Hit(0, "a", 10);
             f.Hit(0, "b", 10);
             f.System.Tick(Start + 250, TickInterval);
@@ -177,9 +199,10 @@ namespace LOP.Tests
         public void 마지막_라운드까지_버티면_거기서_승부가_난다()
         {
             var f = new Fixture("a", "b");
-            f.System.Tick(Start + 450 * 2 + 250, TickInterval);
+            long last = Start + (250 + ArcheryResultShow.GapTicks(2, 0, false, false, TickInterval)) * 2 + 250;
+            f.System.Tick(last, TickInterval);
             Assert.AreEqual(3, f.Results().Count);
-            Assert.AreEqual(Start + 450 * 2 + 250, f.Standings.DecidedTick);
+            Assert.AreEqual(last, f.Standings.DecidedTick);
         }
 
         [Test]

@@ -15,7 +15,7 @@ namespace LOP
     /// 없다. 웨이브가 넘어가 마스크가 0으로 돌아간 것도 보낼 필요가 없다: 메시지에 웨이브 번호가
     /// 실려 있어 받는 쪽이 자기 웨이브와 다른 소식을 버린다.</para>
     ///
-    /// <para>물풍선 양궁은 라운드가 실제로 끝난 틱도 여기 싣는다. 이걸 모르면 다음 과녁이 서는 때를
+    /// <para>절벽 양궁은 라운드가 실제로 끝난 틱과 그 뒤 쉬는 틱도 여기 싣는다. 이걸 모르면 다음 과녁이 서는 때를
     /// 잘못 계산하므로, 돌아온 사람도 꼭 다시 받아야 한다.</para>
     /// </summary>
     public class ArcheryStateBroadcastSystem : GameFramework.Runner.ITickSystem
@@ -60,6 +60,7 @@ namespace LOP
             if (course.IsShootOff)
             {
                 message.RoundClosedTicks.AddRange(course.ClosedTicks);
+                message.RoundGapTicks.AddRange(course.ClosedGaps);
                 message.RosterCount = course.RosterCount;
             }
 

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace LOP
 {
     /// <summary>
-    /// 물풍선 양궁 시험용 봇의 손(서버 Begin 페이즈). 사람 입력과 같은 길로 이번 틱 입력을 넣으므로
+    /// 절벽 양궁 시험용 봇의 손(서버 Begin 페이즈). 사람 입력과 같은 길로 이번 틱 입력을 넣으므로
     /// 봇도 사람과 똑같이 당기고 쏜다. 얼마나 빗나갈지는 봇마다 다르고, 판 씨앗에서 뽑아 다시 돌리면 같은 판이 나온다.
     /// </summary>
     public sealed class ArcheryBotSystem : GameFramework.Runner.ITickSystem

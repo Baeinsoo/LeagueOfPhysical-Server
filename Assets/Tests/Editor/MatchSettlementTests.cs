@@ -97,7 +97,7 @@ namespace LOP.Tests
         }
 
         [Test]
-        public void 물풍선_양궁은_승부가_난_틱부터다()
+        public void 절벽_양궁은_승부가_난_틱부터다()
         {
             var standings = new ArcheryStandings();
             var rule = new ArcheryRuleSystem(null, null, null, null, null, standings, null);

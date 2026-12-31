@@ -254,7 +254,7 @@ namespace LOP
 
                 if (target.IsShared)
                 {
-                    //  한 발 승부: 점수는 라운드 마감에 준다(1등과 견줘야 바늘이 정해진다). 여기선 어디를 맞혔는지만 적는다.
+                    //  한 발 승부: 점수는 라운드 마감에 준다(1등과 견줘야 깎을 칸이 정해진다). 여기선 어디를 맞혔는지만 적는다.
                     //  사건의 points는 띠 점수 — 해설이 "10점!"을 고르는 데만 쓴다.
                     Vector2 face = ArcheryFaceCoords.ToFaceOffset(candidate.Impact, target.Facing, 1f);
                     roundLog.Record(target.WaveIndex, candidate.ShooterId,

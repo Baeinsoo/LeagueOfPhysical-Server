@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace LOP.Tests
 {
-    /// <summary>깎인 칸이 스냅에 실린다. 안 실리면 클라의 바늘이 라운드마다 처음 자리로 돌아간다.</summary>
+    /// <summary>깎인 칸이 스냅에 실린다. 안 실리면 클라의 발판이 라운드마다 처음 자리로 돌아간다.</summary>
     public class ArcheryLostSnapTests
     {
         private sealed class RecordingSession : ISession

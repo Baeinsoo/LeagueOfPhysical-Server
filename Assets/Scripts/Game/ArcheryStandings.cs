@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace LOP
 {
     /// <summary>
-    /// 물풍선 양궁에서 누가 언제 떨어졌나(서버 권위). 라운드 마감(<see cref="ArcheryRoundSystem"/>)이 쓰고
+    /// 절벽 양궁에서 누가 언제 떨어졌나(서버 권위). 라운드 마감(<see cref="ArcheryRoundSystem"/>)이 쓰고
     /// 룰(<see cref="ArcheryRuleSystem"/>)이 등수와 끝나는 때를 정할 때 읽는다.
     /// </summary>
     public class ArcheryStandings

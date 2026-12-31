@@ -8,7 +8,7 @@ namespace LOP
     /// 사거리 맵은 자기 레인 위에. 판 길이도 맵이 고른다(<see cref="ArcheryCourse.MatchDurationTicks"/>
     /// 로 위임) — 원형 맵은 마스터데이터에 적힌 시간, 사거리 맵은 코스(순서)가 다 지나가는 시간이다.
     /// 등수는 <see cref="ArcheryScore"/>로 가린다 — 점수가 높은 사람이 앞이고 동점은 공동 순위다.
-    /// 물풍선 양궁만은 끝까지 버틴 순서다(<see cref="ArcheryStandings"/>).
+    /// 절벽 양궁만은 끝까지 버틴 순서다(<see cref="ArcheryStandings"/>).
     /// </summary>
     public class ArcheryRuleSystem : IGameRuleSystem, ISettledResults, IMatchDecision
     {
@@ -61,7 +61,7 @@ namespace LOP
                 course.SetRosterCount(playerList.Count);
                 if (bots > 0)
                 {
-                    Debug.Log($"[TestBots] 물풍선 양궁 humans={humans.Length} bots={bots}");
+                    Debug.Log($"[TestBots] 절벽 양궁 humans={humans.Length} bots={bots}");
                 }
             }
 
@@ -145,13 +145,10 @@ namespace LOP
         public bool IsDecided => standings.DecidedTick.HasValue;
 
         /// <summary>
-        /// 물풍선 양궁은 승부가 나고 그 장면(바늘·물벼락)이 다 보인 뒤에 끝난다. 다른 코스는 시간만으로 끝난다.
+        /// 절벽 양궁은 승부가 나고 그 장면(벌어지는 발판·풍덩·우승)이 다 보인 뒤에 끝난다. 다른 코스는 시간만으로 끝난다.
         /// </summary>
         public bool IsMatchOver => standings.DecidedTick.HasValue
-            && standings.LastTick - standings.DecidedTick.Value >= config.Range.StepGapTicks - EndBeforeNextTicks;
-
-        //  다음 과녁이 서기 직전에 끝낸다 — 끝난 판에 새 과녁이 잠깐 섰다 사라지지 않게.
-        private const int EndBeforeNextTicks = 10;
+            && standings.LastTick - standings.DecidedTick.Value >= course.GapAfter(course.ClosedTicks.Count - 1) - ArcheryCourse.ResultLeadTicks;
 
         /// <summary>떨어진 사람은 결과가 정해졌다 — 구경하다 나가도 등수가 그대로다.</summary>
         public bool IsResultSettled(string userId)
@@ -205,7 +202,7 @@ namespace LOP
             foreach (var pair in entityIdToUserId)
             {
                 var score = entityRegistry.Get(pair.Key)?.Get<ArcheryScore>() ?? new ArcheryScore();
-                rows.Add((pair.Key, pair.Value, ArcheryNeedle.StepsLeft(course.RosterCount, score.Lost), score));
+                rows.Add((pair.Key, pair.Value, ArcherySteps.StepsLeft(course.RosterCount, score.Lost), score));
             }
             rows.Sort((a, b) =>
             {

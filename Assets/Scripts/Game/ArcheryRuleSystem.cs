@@ -31,6 +31,10 @@ namespace LOP
         private readonly ArcheryTestBotFill fillTo;
         private readonly Dictionary<string, string> entityIdToUserId = new Dictionary<string, string>();
 
+        //  시험에서는 안 넣어도 된다 — 없으면 모두 있는 것으로 본다.
+        [VContainer.Inject] public PlayerPresence Presence { get; set; }
+        [VContainer.Inject] public ArcheryRoundSystem RoundSystem { get; set; }
+
         public ArcheryRuleSystem(IRoomDataStore roomDataStore, EntitySpawner entitySpawner,
                                  GameFramework.World.EntityRegistry entityRegistry,
                                  ArcheryConfig config, ArcheryCourse course,
@@ -48,6 +52,10 @@ namespace LOP
         public void Initialize()
         {
             entityIdToUserId.Clear();
+            if (RoundSystem != null)
+            {
+                RoundSystem.IsAbsent = id => Presence != null && entityIdToUserId.TryGetValue(id, out var userId) && Presence.IsAbsent(userId);
+            }
 
             var humans = roomDataStore.match.playerList;
             var playerList = new List<string>(humans);

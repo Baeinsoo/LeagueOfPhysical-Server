@@ -142,13 +142,12 @@ namespace LOP.Tests
             entity.Add(new GameFramework.World.Transform());
             entity.Add(new GameFramework.World.Velocity());
             entity.Add(new Appearance("visual"));
-            entity.Add(new PlayerLook(null, "Kim", 7, new CharacterAppearance(104, 203, 2)));
+            entity.Add(new PlayerLook(null, "Kim", 7, new CharacterAppearance(104, 203, 2, 301, 401, 502)));
 
             var creationData = new CharacterCreationDataCreator().Create(entity);
 
-            Assert.AreEqual(104, creationData.CharacterCreationData.CharacterAppearance.SkinColorId);
-            Assert.AreEqual(203, creationData.CharacterCreationData.CharacterAppearance.HairColorId);
-            Assert.AreEqual(2, creationData.CharacterCreationData.CharacterAppearance.BodyStyleId);
+            Assert.AreEqual(new CharacterAppearance(104, 203, 2, 301, 401, 502),
+                CharacterAppearanceWire.FromInfo(creationData.CharacterCreationData.CharacterAppearance));
         }
     }
 }

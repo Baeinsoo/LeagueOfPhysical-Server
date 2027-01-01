@@ -26,8 +26,9 @@ namespace LOP
                 string displayName = string.IsNullOrWhiteSpace(dto.displayName)
                     ? $"플레이어 {rosterIndex + 1}"
                     : dto.displayName;
-                var appearance = dto.characterAppearance != null
-                    ? new CharacterAppearance(dto.characterAppearance.skinColorId, dto.characterAppearance.hairColorId, dto.characterAppearance.bodyStyleId)
+                var a = dto.characterAppearance;
+                var appearance = a != null
+                    ? new CharacterAppearance(a.skinColorId, a.hairColorId, a.bodyStyleId, a.headShapeId, a.faceStyleId, a.hairStyleId)
                     : default;
                 return new PlayerLook(dto.slots, displayName, dto.level, appearance);
             }

@@ -122,12 +122,12 @@ namespace LOP.Tests
             var looks = Looks(("user-a", new PlayerLookDto
             {
                 displayName = "Kim", level = 3, slots = null,
-                characterAppearance = new CharacterAppearanceDto { skinColorId = 103, hairColorId = 202, bodyStyleId = 2 },
+                characterAppearance = new CharacterAppearanceDto { skinColorId = 103, hairColorId = 202, bodyStyleId = 2, headShapeId = 301, faceStyleId = 401, hairStyleId = 502 },
             }));
 
             var look = PlayerLookResolver.Resolve(looks, "user-a", 0);
 
-            Assert.AreEqual(new CharacterAppearance(103, 202, 2), look.CharacterAppearance);
+            Assert.AreEqual(new CharacterAppearance(103, 202, 2, 301, 401, 502), look.CharacterAppearance);
         }
 
         //  0 = 모름 — 클라가 기본값으로 그린다(서버엔 색표가 없다).

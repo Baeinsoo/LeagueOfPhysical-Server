@@ -20,7 +20,7 @@ namespace LOP
         private const string ChibiVisualId = "Assets/Characters/Chibi/Chibi.prefab";
 
         public static string BodyVisualFor(ArcheryCourseKind kind)
-            => kind == ArcheryCourseKind.ShootOff || kind == ArcheryCourseKind.Catapult ? ChibiVisualId : KnightVisualId;
+            => kind.IsShootOff() || kind == ArcheryCourseKind.Catapult ? ChibiVisualId : KnightVisualId;
 
         private readonly IRoomDataStore roomDataStore;
         private readonly EntitySpawner entitySpawner;
@@ -51,7 +51,7 @@ namespace LOP
 
             var humans = roomDataStore.match.playerList;
             var playerList = new List<string>(humans);
-            if (config.CourseKind == ArcheryCourseKind.ShootOff)
+            if (config.CourseKind.IsShootOff())
             {
                 int bots = MountedArcheryBots.CountToAdd(fillTo.Read(), humans.Length);
                 for (int n = 1; n <= bots; n++)
@@ -67,7 +67,7 @@ namespace LOP
 
             //  레인 위에 사대가 있는 코스(사거리·한 발 승부·투석기). 원형 맵만 SpawnPoint를 쓴다 —
             //  맵이 값으로 방식을 고르고, 룰은 맵 이름을 모른다.
-            bool sharedLane = config.CourseKind == ArcheryCourseKind.ShootOff || config.CourseKind == ArcheryCourseKind.Catapult;
+            bool sharedLane = config.CourseKind.IsShootOff() || config.CourseKind == ArcheryCourseKind.Catapult;
             bool laned = config.CourseKind == ArcheryCourseKind.Range || sharedLane;
             var lanes = laned ? ArcheryRangeLayout.FromOpenScenes() : null;
 
@@ -169,7 +169,7 @@ namespace LOP
         /// <summary>점수가 높은 사람이 앞이다. 동점은 공동 순위.</summary>
         public MatchOutcome ResolveOutcome()
         {
-            if (config.CourseKind == ArcheryCourseKind.ShootOff)
+            if (config.CourseKind.IsShootOff())
             {
                 return ResolveLastStanding();
             }
@@ -202,7 +202,7 @@ namespace LOP
             foreach (var pair in entityIdToUserId)
             {
                 var score = entityRegistry.Get(pair.Key)?.Get<ArcheryScore>() ?? new ArcheryScore();
-                rows.Add((pair.Key, pair.Value, ArcherySteps.StepsLeft(course.RosterCount, score.Lost), score));
+                rows.Add((pair.Key, pair.Value, course.Steps.StepsLeft(course.RosterCount, score.Lost), score));
             }
             rows.Sort((a, b) =>
             {

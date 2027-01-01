@@ -190,7 +190,7 @@ namespace LOP.Tests
         static ArcheryConfig ShootOffConfig() => ShootOffConfig(1);
 
         //  라운드 수를 고를 수 있는 한 발 승부. 라운드마다 쏘기 250틱, 사이 간격 200틱.
-        static ArcheryConfig ShootOffConfig(int rounds)
+        static ArcheryConfig ShootOffConfig(int rounds, bool sets = false)
         {
             var bands = new List<ArcheryRingBand>
             {
@@ -211,8 +211,8 @@ namespace LOP.Tests
                 shakeFreeSeconds: 1f, shakeRampSeconds: 2f, shakeMaxDegrees: 3f,
                 riseHeightMin: 1.2f, riseHeightMax: 2.4f, staggerTicks: 12, restTicks: 20,
                 kinds: new[] { face },
-                courseKind: ArcheryCourseKind.ShootOff, matchDurationTicks: 0,
-                range: new ArcheryRangeSettings(face, stands, 200));
+                courseKind: sets ? ArcheryCourseKind.SetLanes : ArcheryCourseKind.ShootOff, matchDurationTicks: 0,
+                range: new ArcheryRangeSettings(face, stands, 200, arrowsPerStand: 3));
         }
 
         /// <summary>과녁 중심에서 옆(x)으로 <paramref name="lateral"/>만큼 비껴 지나가는 화살.</summary>
@@ -743,13 +743,38 @@ namespace LOP.Tests
                 //  공유 과녁: 둘 다 맞고, 점수는 안 오르고(라운드 마감 전), 기록판에 둘 다 남는다.
                 Assert.AreEqual(0, f.ScoreOf("e1"));
                 Assert.AreEqual(0, f.ScoreOf("e2"));
-                Assert.IsTrue(roundLog.TryGet(0, "e1", out var d1));
-                Assert.IsTrue(roundLog.TryGet(0, "e2", out var d2));
+                Assert.IsTrue(roundLog.TryGetTotal(0, "e1", out var d1));
+                Assert.IsTrue(roundLog.TryGetTotal(0, "e2", out var d2));
                 Assert.Less(d1.Distance, d2.Distance);
                 //  사건의 points는 띠 점수(연출용) — 정중앙이면 가장 안쪽 띠 점수.
                 Assert.AreEqual(10, f.LastHitPoints());
                 Assert.AreEqual(2, f.HitEventCount());
                 Assert.IsFalse(f.WaveState.IsConsumed(targets[0].SlotIndex));
+            }
+        }
+
+        [Test]
+        public void 세트에서는_제_과녁에_쏜_세_발만_모두_적힌다()
+        {
+            using (var scene = new RangeScene(laneCount: 1, distance: 20f))
+            {
+                var f = Build(StartTick, ShootOffConfig(1, sets: true), new[] { "user-a", "user-b" }, () => scene.Layout);
+                f.Archer("e1", "user-a").Add(new ArcheryStance(Vector3.zero, Vector3.forward) { Seat = 0 });
+                f.Archer("e2", "user-b").Add(new ArcheryStance(Vector3.zero, Vector3.forward) { Seat = 1 });
+                var targets = f.TargetsOfWave(0);
+                Assert.AreEqual(2, targets.Count);
+
+                for (int i = 0; i < 3; i++)
+                {
+                    f.World.IngestRemoteShot(ShotBeside("e1", StartTick + i, targets[0], 0f, 1.0f));
+                    f.World.IngestRemoteShot(ShotBeside("e2", StartTick + i, targets[0], 0f, 1.0f));   // 남의 과녁
+                }
+                for (long t = 1; t <= 4; t++) { f.System.Tick(StartTick + t, TickInterval); }
+
+                Assert.IsTrue(f.RoundLog.TryGetTotal(0, "e1", out var mine));
+                Assert.AreEqual(30, mine.Points);
+                Assert.IsFalse(f.RoundLog.TryGetTotal(0, "e2", out _), "남의 과녁은 점수가 아니다");
+                Assert.AreEqual(3, f.HitEventCount());
             }
         }
 
@@ -764,10 +789,10 @@ namespace LOP.Tests
 
                 f.World.IngestRemoteShot(ShotBeside("e1", StartTick, target, 0.1f, 1.0f));
                 f.System.Tick(StartTick + 1, TickInterval);
-                Assert.IsTrue(f.RoundLog.TryGet(0, "e1", out var first));
+                Assert.IsTrue(f.RoundLog.TryGetTotal(0, "e1", out var first));
 
                 f.System.Tick(StartTick + 2, TickInterval);
-                Assert.IsTrue(f.RoundLog.TryGet(0, "e1", out var second));
+                Assert.IsTrue(f.RoundLog.TryGetTotal(0, "e1", out var second));
                 Assert.AreEqual(first.Face, second.Face);
                 Assert.AreEqual(first.Distance, second.Distance);
                 Assert.AreEqual(1, f.HitEventCount(), "한 화살이 두 번 판정됐다");
@@ -806,8 +831,8 @@ namespace LOP.Tests
                 f.World.IngestRemoteShot(ShotLandingAt("e2", round1Start, next, hitTick, 1.0f));
                 f.System.Tick(hitTick, TickInterval);
 
-                Assert.IsTrue(f.RoundLog.TryGet(1, "e2", out _), "대조군이 안 맞았다 — 화살 설정이 틀렸다");
-                Assert.IsFalse(f.RoundLog.TryGet(1, "e1", out _),
+                Assert.IsTrue(f.RoundLog.TryGetTotal(1, "e2", out _), "대조군이 안 맞았다 — 화살 설정이 틀렸다");
+                Assert.IsFalse(f.RoundLog.TryGetTotal(1, "e1", out _),
                     "지난 라운드 간격에 쏜 화살이 다음 라운드 과녁에 기록됐다");
                 Assert.AreEqual(1, f.HitEventCount());
             }
@@ -829,8 +854,8 @@ namespace LOP.Tests
                 f.World.IngestRemoteShot(ShotLandingAt("e2", StartTick, first, hitTick, 1.0f));
                 f.System.Tick(hitTick, TickInterval);
 
-                Assert.IsTrue(f.RoundLog.TryGet(0, "e2", out _), "대조군이 안 맞았다 — 화살 설정이 틀렸다");
-                Assert.IsFalse(f.RoundLog.TryGet(0, "e1", out _),
+                Assert.IsTrue(f.RoundLog.TryGetTotal(0, "e2", out _), "대조군이 안 맞았다 — 화살 설정이 틀렸다");
+                Assert.IsFalse(f.RoundLog.TryGetTotal(0, "e1", out _),
                     "판 시작 전에 쏜 화살이 첫 라운드 과녁에 기록됐다");
                 Assert.AreEqual(1, f.HitEventCount());
             }

@@ -135,7 +135,9 @@ namespace LOP
 
                 //  누가 쏜 화살인가. 예약된 과녁은 주인만 가져간다 —
                 //  엔티티 id가 아니라 userId로 비교한다(과녁은 매치 시작 명단으로 예약되므로).
-                string shooterUserId = entityRegistry.Get(shot.ShooterId)
+                var shooter = entityRegistry.Get(shot.ShooterId);
+                int seat = shooter?.Get<ArcheryStance>()?.Seat ?? -1;
+                string shooterUserId = shooter
                     ?.Get<GameFramework.World.Ownership>()?.OwnerId ?? string.Empty;
 
                 for (int i = 0; i < targets.Count; i++)
@@ -148,7 +150,7 @@ namespace LOP
 
                     //  남의 과녁이면 여기서 끝난다 — 점수도 없고 과녁도 안 사라진다.
                     //  (사라지게 두면 남의 과녁을 태워 버리는 방해가 열린다.)
-                    if (ArcheryHitRules.CanTake(targets[i], shooterUserId) == false)
+                    if (ArcheryHitRules.CanTake(targets[i], shooterUserId) == false || course.MayHit(targets[i], seat) == false)
                     {
                         continue;
                     }
@@ -257,7 +259,7 @@ namespace LOP
                     //  한 발 승부: 점수는 라운드 마감에 준다(1등과 견줘야 깎을 칸이 정해진다). 여기선 어디를 맞혔는지만 적는다.
                     //  사건의 points는 띠 점수 — 해설이 "10점!"을 고르는 데만 쓴다.
                     Vector2 face = ArcheryFaceCoords.ToFaceOffset(candidate.Impact, target.Facing, 1f);
-                    roundLog.Record(target.WaveIndex, candidate.ShooterId,
+                    roundLog.Record(target.WaveIndex, candidate.ShooterId, candidate.FireTick, course.ArrowsPerStand,
                                     new ArcheryRoundLog.Impact(face, face.magnitude, outcome.Gained));
                     eventBuffer.Append(new ArcheryTargetHitEvent(
                         candidate.ShooterId, candidate.FireTick, outcome.Gained));

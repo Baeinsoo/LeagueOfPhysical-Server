@@ -148,7 +148,7 @@ namespace LOP
             var show = course.IsSetLanes
                 ? ArcheryResultShow.ForSet(placements.Count, mostLost, someoneFalls, closeCall,
                                            headsUp: decided == false && steps.NeedsHeadsUp(round, placements.Count, alive))
-                : new ArcheryResultShow(placements.Count, mostLost, someoneFalls, tenPush > 0,
+                : new ArcheryResultShow(placements.Count, mostLost, someoneFalls, tenPush,
                                         firstOrLast: round == 0 || round == course.StepCount - 1);
             course.CloseNextRound(tick, show.GapTicks(decided, tickInterval));
             eventBuffer.Append(new ArcheryRoundResultEvent(round, course.MultiplierAt(round), placements));

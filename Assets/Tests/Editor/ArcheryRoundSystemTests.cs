@@ -119,7 +119,7 @@ namespace LOP.Tests
             Assert.AreEqual(0, f.Score("b").Lost);
             Assert.AreEqual(2, f.Score("c").Lost);
             Assert.AreEqual(4, f.Score("d").Lost);
-            Assert.AreEqual(new ArcheryResultShow(4, 4, false, true, true).GapTicks(false, TickInterval), f.Course.ClosedGaps[0]);
+            Assert.AreEqual(new ArcheryResultShow(4, 4, false, 1, true).GapTicks(false, TickInterval), f.Course.ClosedGaps[0]);
         }
 
         [Test]
@@ -135,7 +135,7 @@ namespace LOP.Tests
             f.System.Tick(Start + 95, TickInterval);
             Assert.AreEqual(1, f.Results().Count);
             //  a가 9점이라 0점인 b가 세 칸 벌어지는 것까지 보여 주고 넘어간다.
-            int gap = new ArcheryResultShow(2, 3, false, false, true).GapTicks(false, TickInterval);
+            int gap = new ArcheryResultShow(2, 3, false, 0, true).GapTicks(false, TickInterval);
             Assert.AreEqual(gap, f.Course.ClosedGaps[0]);
             Assert.AreEqual(Start + 95 + gap, f.Course.RoundStartTick(1, Start));
         }
@@ -148,14 +148,14 @@ namespace LOP.Tests
             f.Hit(0, "a", 10);
             f.Hit(0, "b", 10);
             f.System.Tick(Start + 250, TickInterval);
-            Assert.AreEqual(new ArcheryResultShow(3, 1, true, false, true).GapTicks(false, TickInterval), f.Course.ClosedGaps[0],
+            Assert.AreEqual(new ArcheryResultShow(3, 1, true, 0, true).GapTicks(false, TickInterval), f.Course.ClosedGaps[0],
                             "마지막 한 칸만 벌어지고 떨어진다");
 
             f = new Fixture("a", "b");
             f.Score("b").Lost = new ArcherySteps().StartSteps(2) - 2;
             f.Hit(0, "a", 10);
             f.System.Tick(Start + 250, TickInterval);
-            Assert.AreEqual(new ArcheryResultShow(2, 2, true, false, true).GapTicks(true, TickInterval), f.Course.ClosedGaps[0]);
+            Assert.AreEqual(new ArcheryResultShow(2, 2, true, 0, true).GapTicks(true, TickInterval), f.Course.ClosedGaps[0]);
         }
 
         [Test]
@@ -172,7 +172,7 @@ namespace LOP.Tests
         public void 틱을_건너뛰어도_밀린_라운드를_모두_닫고_같은_라운드는_한_번만_닫는다()
         {
             var f = new Fixture("a", "b");
-            long second = Start + 250 + new ArcheryResultShow(2, 0, false, false, true).GapTicks(false, TickInterval) + 250;
+            long second = Start + 250 + new ArcheryResultShow(2, 0, false, 0, true).GapTicks(false, TickInterval) + 250;
             f.System.Tick(second + 100, TickInterval);
             f.System.Tick(second + 101, TickInterval);
             Assert.AreEqual(2, f.Results().Count);
@@ -220,8 +220,8 @@ namespace LOP.Tests
         public void 마지막_라운드까지_버티면_거기서_승부가_난다()
         {
             var f = new Fixture("a", "b");
-            int first = new ArcheryResultShow(2, 0, false, false, true).GapTicks(false, TickInterval);
-            int second = new ArcheryResultShow(2, 0, false, false, false).GapTicks(false, TickInterval);
+            int first = new ArcheryResultShow(2, 0, false, 0, true).GapTicks(false, TickInterval);
+            int second = new ArcheryResultShow(2, 0, false, 0, false).GapTicks(false, TickInterval);
             Assert.Less(second, first, "평범한 라운드는 짧게 넘어간다");
             long last = Start + 250 + first + 250 + second + 250;
             f.System.Tick(last, TickInterval);

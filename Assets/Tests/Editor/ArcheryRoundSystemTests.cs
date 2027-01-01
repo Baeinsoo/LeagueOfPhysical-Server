@@ -322,6 +322,36 @@ namespace LOP.Tests
         }
 
         [Test]
+        public void 나간_사람은_기다리지_않고_세트를_닫는다()
+        {
+            var f = new Fixture(0, new[] { "a", "b" }, sets: true);
+            bool away = false;
+            f.System.IsAbsent = id => away && id == "b";
+            for (int i = 0; i < 3; i++)
+            {
+                f.Shoot("a", Start + 20 + i * 30);
+                f.Hit(0, "a", 9, 0.1f + i * 0.01f);
+            }
+            f.System.Tick(Start + 120, TickInterval);
+            Assert.AreEqual(0, f.Results().Count, "b가 아직 쏘는 중이다");
+            away = true;
+            f.System.Tick(Start + 121, TickInterval);
+            Assert.AreEqual(1, f.Results().Count);
+            Assert.AreEqual(5, f.Score("b").Lost, "안 쏜 만큼은 잃는다");
+        }
+
+        [Test]
+        public void 남은_사람이_모두_나갔으면_시간_끝까지_기다린다()
+        {
+            var f = new Fixture(0, new[] { "a", "b" }, sets: true);
+            f.System.IsAbsent = _ => true;
+            f.System.Tick(Start + 120, TickInterval);
+            Assert.AreEqual(0, f.Results().Count);
+            f.System.Tick(Start + 250, TickInterval);
+            Assert.AreEqual(1, f.Results().Count);
+        }
+
+        [Test]
         public void 한_사람이_쏠_수_있는_만큼만_적고_같은_화살은_두_번_안_센다()
         {
             var log = new ArcheryRoundLog();

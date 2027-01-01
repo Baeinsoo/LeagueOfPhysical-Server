@@ -81,12 +81,7 @@ namespace LOP
                 }
                 characterCreationData.DisplayName = look.DisplayName;
                 characterCreationData.AccountLevel = look.AccountLevel;
-                characterCreationData.CharacterAppearance = new CharacterAppearanceInfo
-                {
-                    SkinColorId = look.CharacterAppearance.SkinColorId,
-                    HairColorId = look.CharacterAppearance.HairColorId,
-                    BodyStyleId = look.CharacterAppearance.BodyStyleId,
-                };
+                characterCreationData.CharacterAppearance = CharacterAppearanceWire.ToInfo(look.CharacterAppearance);
             }
 
             return new EntityCreationData

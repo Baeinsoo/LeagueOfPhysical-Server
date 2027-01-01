@@ -23,6 +23,7 @@ namespace LOP
         {
             public long Sequence;
             public int Round = -1;
+            public int Arrow;
             public long DrawTick;
             public long ReleaseTick;
             public Vector2 Miss;   // 과녁 반지름을 1로 본 빗나감
@@ -65,15 +66,20 @@ namespace LOP
                 }
                 if (playing && plan.Round != round)
                 {
-                    Decide(plan, userId, round);
+                    Decide(plan, userId, round, 0, course.RoundStartTick(round, world.GameplayStartTick));
+                }
+                else if (playing && tick > plan.ReleaseTick && plan.Arrow + 1 < course.ArrowsPerStand)
+                {
+                    Decide(plan, userId, round, plan.Arrow + 1, plan.ReleaseTick);
                 }
 
                 var command = new InputCommand { SequenceNumber = ++plan.Sequence };
-                if (playing && targets.Count > 0)
+                int face = course.IsSetLanes ? entity.Get<ArcheryStance>()?.Seat ?? -1 : 0;
+                if (playing && face >= 0 && face < targets.Count)
                 {
                     Vector3 eye = entity.Get<GameFramework.World.Transform>().Position.ToUnity()
                                 + new Vector3(0f, ArcheryAimSystem.EyeHeight, 0f);
-                    (command.AimYaw, command.AimPitch) = AimAt(targets[0], eye, plan.Miss, tick);
+                    (command.AimYaw, command.AimPitch) = AimAt(targets[face], eye, plan.Miss, tick);
                     command.Drawing = tick >= plan.DrawTick && tick < plan.ReleaseTick;
                     command.DrawRatio = command.Drawing ? 1f : 0f;
                     command.Release = tick == plan.ReleaseTick;
@@ -82,13 +88,13 @@ namespace LOP
             }
         }
 
-        private void Decide(Plan plan, string userId, int round)
+        private void Decide(Plan plan, string userId, int round, int arrow, long from)
         {
             var rng = new GameFramework.Rng.DeterministicRandom(GameFramework.Rng.Hashing.Combine(
-                GameFramework.Rng.Hashing.Combine(seed, GameFramework.Rng.Hashing.Fnv1a64(userId)), (ulong)round));
-            long start = course.RoundStartTick(round, world.GameplayStartTick);
+                GameFramework.Rng.Hashing.Combine(seed, GameFramework.Rng.Hashing.Fnv1a64(userId)), (ulong)(round + arrow * 1000)));
             plan.Round = round;
-            plan.DrawTick = start + rng.Range(20, 70);
+            plan.Arrow = arrow;
+            plan.DrawTick = from + rng.Range(20, 70);
             //  쏘기 좋은 순간(1.2~2.2초) 언저리에서 놓는다.
             plan.ReleaseTick = plan.DrawTick + rng.Range(55, 105);
 

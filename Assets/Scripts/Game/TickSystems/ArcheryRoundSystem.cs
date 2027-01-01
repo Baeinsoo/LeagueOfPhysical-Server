@@ -81,7 +81,7 @@ namespace LOP
             for (int i = 0; i < arrows.Count; i++)
             {
                 var arrow = arrows[i];
-                if (arrow.FireTick < roundStart || log.TryGet(round, arrow.ShooterId, out _))
+                if (arrow.FireTick < roundStart || log.HasArrow(round, arrow.ShooterId, arrow.FireTick))
                 {
                     continue;
                 }
@@ -102,25 +102,28 @@ namespace LOP
                 {
                     continue;
                 }
-                bool hit = log.TryGet(round, entity.Id, out var impact);
+                bool hit = log.TryGetTotal(round, entity.Id, out var impact);
                 shots.Add(new ArcheryRoundShot(entity.Id, hit, impact.Face, impact.Distance, impact.Points));
-                standings.SetLastDistance(entity.Id, hit ? impact.Distance : float.PositiveInfinity);
+                standings.SetLast(entity.Id, impact.Points, hit ? impact.Distance : float.PositiveInfinity);
             }
 
-            var placements = ArcheryShootOffRanking.Rank(shots);
+            var placements = course.IsSetLanes ? ArcheryShootOffRanking.RankBySum(shots) : ArcheryShootOffRanking.Rank(shots);
+            var steps = course.Steps;
             int players = course.RosterCount;
-            int best = ArcherySteps.BestOf(placements, players);
-            int tenPush = ArcherySteps.TenPushOf(placements, players, course.TenPushSteps);
+            int best = steps.BestOf(placements, players);
+            int tenPush = steps.TenPushOf(placements, players);
             int alive = 0;
             int mostLost = 0;
+            bool closeCall = false;
             foreach (var p in placements)
             {
                 var score = entityRegistry.Get(p.ShooterId).Get<ArcheryScore>();
                 score.Gained += p.Points;
-                int lost = Mathf.Min(score.Lost + ArcherySteps.LossOf(p.Points, best, tenPush), ArcherySteps.StartSteps(players));
+                int lost = Mathf.Min(score.Lost + steps.LossOf(p.Points, best, round, tenPush), steps.StartSteps(players));
                 mostLost = Mathf.Max(mostLost, lost - score.Lost);
+                closeCall |= steps.IsCloseCall(steps.StepsLeft(players, lost), lost - score.Lost);
                 score.Lost = lost;
-                if (ArcherySteps.IsOut(players, score.Lost))
+                if (steps.IsOut(players, score.Lost))
                 {
                     standings.MarkOut(p.ShooterId, round);
                 }
@@ -131,8 +134,12 @@ namespace LOP
             }
 
             bool decided = alive <= (players > 1 ? 1 : 0) || round == course.StepCount - 1;
-            var show = new ArcheryResultShow(placements.Count, mostLost, someoneFalls: alive < placements.Count, tenPush > 0,
-                                             firstOrLast: round == 0 || round == course.StepCount - 1);
+            bool someoneFalls = alive < placements.Count;
+            var show = course.IsSetLanes
+                ? ArcheryResultShow.ForSet(placements.Count, mostLost, someoneFalls, closeCall,
+                                           headsUp: decided == false && steps.NeedsHeadsUp(round, placements.Count, alive))
+                : new ArcheryResultShow(placements.Count, mostLost, someoneFalls, tenPush > 0,
+                                        firstOrLast: round == 0 || round == course.StepCount - 1);
             course.CloseNextRound(tick, show.GapTicks(decided, tickInterval));
             eventBuffer.Append(new ArcheryRoundResultEvent(round, course.MultiplierAt(round), placements));
             log.Forget(round);

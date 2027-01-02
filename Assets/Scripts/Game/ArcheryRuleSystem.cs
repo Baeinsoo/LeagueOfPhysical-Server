@@ -156,7 +156,7 @@ namespace LOP
         /// 절벽 양궁은 승부가 나고 그 장면(벌어지는 발판·풍덩·우승)이 다 보인 뒤에 끝난다. 다른 코스는 시간만으로 끝난다.
         /// </summary>
         public bool IsMatchOver => standings.DecidedTick.HasValue
-            && standings.LastTick - standings.DecidedTick.Value >= course.GapAfter(course.ClosedTicks.Count - 1) - ArcheryCourse.ResultLeadTicks;
+            && standings.LastTick - standings.DecidedTick.Value >= course.GapAfter(course.ClosedTicks.Count - 1) - course.ResultLeadTicks;
 
         /// <summary>떨어진 사람은 결과가 정해졌다 — 구경하다 나가도 등수가 그대로다.</summary>
         public bool IsResultSettled(string userId)

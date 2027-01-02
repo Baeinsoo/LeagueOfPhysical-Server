@@ -12,6 +12,13 @@ namespace LOP.Tests
         const long Start = 1000;
 
         //  라운드 셋: 250틱 노출 + 200틱 간격. 순서 계산에 씬이 필요 없다. 10 m를 가장 느린 화살(60 m/s)이 9틱에 난다.
+        static int SetGap(params (string id, int points, int loss, int left)[] ends)
+        {
+            var list = new List<ArcherySetEnd>();
+            foreach (var e in ends) { list.Add(new ArcherySetEnd(e.id, e.points, e.loss, e.left)); }
+            return new ArcheryResultShow(new ArcherySetStory(list, 30, decided: false)).GapTicks(false, TickInterval);
+        }
+
         static ArcheryCourse Course(int players, int tenPush = 0, bool sets = false)
         {
             var stands = new List<ArcheryRangeStand>
@@ -304,7 +311,7 @@ namespace LOP.Tests
             Assert.AreEqual(0.2f, placements[1].Distance, 1e-4f, "가장 가까운 화살");
             Assert.AreEqual(0, f.Score("a").Lost);
             Assert.AreEqual(4, f.Score("b").Lost);
-            Assert.AreEqual(ArcheryResultShow.ForSet(2, 4, false, false, headsUp: true).GapTicks(false, TickInterval), f.Course.ClosedGaps[0]);
+            Assert.AreEqual(SetGap(("a", 27, 0, 7), ("b", 23, 4, 3)), f.Course.ClosedGaps[0]);
         }
 
         [Test]
@@ -318,7 +325,7 @@ namespace LOP.Tests
             Assert.AreEqual(0, f.Score("a").Lost);
             Assert.AreEqual(3, f.Score("b").Lost, "1점 차이 + 막판 2칸");
             Assert.AreEqual(7, f.Score("c").Lost);
-            Assert.AreEqual(ArcheryResultShow.ForSet(3, 7, false, true, false).GapTicks(false, TickInterval), f.Course.ClosedGaps[1]);
+            Assert.AreEqual(SetGap(("a", 9, 0, 8), ("b", 8, 3, 5), ("c", 0, 7, 1)), f.Course.ClosedGaps[1], "한 칸 남긴 c를 비출 시간까지");
         }
 
         [Test]

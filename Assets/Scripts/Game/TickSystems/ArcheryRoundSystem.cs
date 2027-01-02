@@ -17,6 +17,7 @@ namespace LOP
         private readonly ArcheryRoundLog log;
         private readonly ArcheryStandings standings;
         private readonly List<ArcheryRoundShot> shots = new List<ArcheryRoundShot>();
+        private readonly List<ArcherySetEnd> ends = new List<ArcherySetEnd>();
 
         //  다음에 닫을 라운드. 틱을 건너뛰어도 밀린 라운드를 차례로 다 닫는다.
         private int nextRound;
@@ -124,14 +125,14 @@ namespace LOP
             int tenPush = steps.TenPushOf(placements, players);
             int alive = 0;
             int mostLost = 0;
-            bool closeCall = false;
+            ends.Clear();
             foreach (var p in placements)
             {
                 var score = entityRegistry.Get(p.ShooterId).Get<ArcheryScore>();
                 score.Gained += p.Points;
                 int lost = Mathf.Min(score.Lost + steps.LossOf(p.Points, best, round, tenPush), steps.StartSteps(players));
                 mostLost = Mathf.Max(mostLost, lost - score.Lost);
-                closeCall |= steps.IsCloseCall(steps.StepsLeft(players, lost), lost - score.Lost);
+                ends.Add(new ArcherySetEnd(p.ShooterId, p.Points, lost - score.Lost, steps.StepsLeft(players, lost)));
                 score.Lost = lost;
                 if (steps.IsOut(players, score.Lost))
                 {
@@ -146,8 +147,7 @@ namespace LOP
             bool decided = alive <= (players > 1 ? 1 : 0) || round == course.StepCount - 1;
             bool someoneFalls = alive < placements.Count;
             var show = course.IsSetLanes
-                ? ArcheryResultShow.ForSet(placements.Count, mostLost, someoneFalls, closeCall,
-                                           headsUp: decided == false && steps.NeedsHeadsUp(round, placements.Count, alive))
+                ? new ArcheryResultShow(new ArcherySetStory(ends, course.PerfectSum, decided))
                 : new ArcheryResultShow(placements.Count, mostLost, someoneFalls, tenPush,
                                         firstOrLast: round == 0 || round == course.StepCount - 1);
             course.CloseNextRound(tick, show.GapTicks(decided, tickInterval));

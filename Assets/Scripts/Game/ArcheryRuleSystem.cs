@@ -16,11 +16,11 @@ namespace LOP
         private const float FallbackRingRadius = 12f;
 
         private const string KnightVisualId = "Assets/Art/Characters/Knight/Knight.prefab";
-        //  한 발 승부·투석기는 새 룩(PolyOne 치비). 프리팹과 원격 등록은 클라 레포(Addressables 키 = 경로).
+        //  절벽 양궁은 새 룩(PolyOne 치비). 프리팹과 원격 등록은 클라 레포(Addressables 키 = 경로).
         private const string ChibiVisualId = "Assets/Characters/Chibi/Chibi.prefab";
 
         public static string BodyVisualFor(ArcheryCourseKind kind)
-            => kind.IsShootOff() || kind == ArcheryCourseKind.Catapult ? ChibiVisualId : KnightVisualId;
+            => kind.IsShootOff() ? ChibiVisualId : KnightVisualId;
 
         private readonly IRoomDataStore roomDataStore;
         private readonly EntitySpawner entitySpawner;
@@ -73,9 +73,9 @@ namespace LOP
                 }
             }
 
-            //  레인 위에 사대가 있는 코스(사거리·한 발 승부·투석기). 원형 맵만 SpawnPoint를 쓴다 —
+            //  레인 위에 사대가 있는 코스(사거리·절벽 양궁). 원형 맵만 SpawnPoint를 쓴다 —
             //  맵이 값으로 방식을 고르고, 룰은 맵 이름을 모른다.
-            bool sharedLane = config.CourseKind.IsShootOff() || config.CourseKind == ArcheryCourseKind.Catapult;
+            bool sharedLane = config.CourseKind.IsShootOff();
             bool laned = config.CourseKind == ArcheryCourseKind.Range || sharedLane;
             var lanes = laned ? ArcheryRangeLayout.FromOpenScenes() : null;
 
@@ -107,7 +107,7 @@ namespace LOP
 
                 if (lanes != null)
                 {
-                    //  한 발 승부·투석기는 레인 0 사대에 스폰한다 — 실제 자리(나란히)는
+                    //  절벽 양궁은 레인 0 사대에 스폰한다 — 실제 자리(나란히)는
                     //  ArcheryWorld가 첫 틱부터 틱마다 정한다(ArcheryShootOffSeats).
                     var lane = lanes.Lanes[sharedLane ? 0 : i];
                     position = lane.ShooterPosition;

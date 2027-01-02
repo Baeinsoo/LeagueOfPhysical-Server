@@ -29,15 +29,6 @@ namespace LOP
         private readonly HashSet<(string shooterId, long fireTick)> spentArrows
             = new HashSet<(string, long)>();
 
-        //  투석기: 연속 명중. 빗나갔는지까지 정해진 화살(settled)과, 남이 막 가져간 과녁을 지나간 화살(robbed)을 적어 둔다.
-        private readonly ArcheryStreaks streaks = new ArcheryStreaks();
-        private readonly HashSet<(string shooterId, long fireTick)> settledArrows = new HashSet<(string, long)>();
-        private readonly HashSet<(string shooterId, long fireTick)> robbedArrows = new HashSet<(string, long)>();
-        private readonly Dictionary<int, (string shooterId, long tick)> takenBy = new Dictionary<int, (string, long)>();
-
-        /// <summary>과녁이 먹힌 뒤 이 틱 안에 쏜 화살까지는 "이미 없어진 것을 모르고 쐈다"로 본다(0.3초 — 소식이 가는 시간 + 반응).</summary>
-        private const int RobbedGraceTicks = 15;
-
         private readonly List<ArcheryTarget> targets = new List<ArcheryTarget>();
         private readonly List<Candidate> candidates = new List<Candidate>();
 
@@ -96,15 +87,10 @@ namespace LOP
                 course.Fill(targets, step, world.GameplayStartTick);
                 // 지난 묶음의 과녁은 이미 사라졌다 — 기록을 들고 있을 이유가 없다.
                 waveState.BeginWave(step);
-                takenBy.Clear();
             }
 
             CollectCandidates(tick);
             ApplyCandidates(tick);
-            if (course.IsCatapult)
-            {
-                SettleMisses(tick);
-            }
             ForgetOldArrows(tick);
         }
 
@@ -142,8 +128,7 @@ namespace LOP
 
                 for (int i = 0; i < targets.Count; i++)
                 {
-                    bool taken = waveState.IsConsumed(targets[i].SlotIndex);
-                    if (taken && WasRobbed(targets[i], shot) == false)
+                    if (waveState.IsConsumed(targets[i].SlotIndex))
                     {
                         continue;
                     }
@@ -179,17 +164,9 @@ namespace LOP
                     }
 
                     Vector3 targetAt = ArcheryTargetMotion.PositionAt(targets[i], at, tickInterval);
-                    //  도는 접시는 옆으로 누울수록 작아진다 — 위치와 같은 시각으로 묻는다(클라 꽂힘·화면 회전과 같은 함수).
-                    float radius = ArcheryTargetMotion.RadiusAt(targets[i], at, tickInterval);
-
-                    if (ArcheryHitTest.SegmentHitsTarget(from, to, targetAt, targets[i], radius,
+                    if (ArcheryHitTest.SegmentHitsTarget(from, to, targetAt, targets[i],
                                                          out float t, out float offset))
                     {
-                        if (taken)
-                        {
-                            robbedArrows.Add((shot.ShooterId, shot.FireTick));
-                            continue;
-                        }
                         candidates.Add(new Candidate(t, offset, shot.ShooterId, shot.FireTick,
                                                      targets[i].SlotIndex,
                                                      Vector3.Lerp(from, to, t) - targetAt));
@@ -230,24 +207,7 @@ namespace LOP
                 //  쏠 곳을 잃는다. 훔쳐 갈 사람은 CanTake가 이미 막았고, 무한 득점은 화살 수가 막는다.
                 if (ArcheryHitRules.ConsumedOnHit(target) && waveState.TryConsume(candidate.Slot) == false)
                 {
-                    robbedArrows.Add((candidate.ShooterId, candidate.FireTick));   // 같은 틱에 남이 먼저 닿았다
                     continue;
-                }
-
-                //  사과맨의 몸은 맞아도 남지만, 이 틱에 사과가 먼저 먹혔으면 판정이 끝났다 — 벌점도 없고 연속도 안 끊긴다.
-                if (target.StaysOnHit && waveState.IsConsumed(candidate.Slot))
-                {
-                    robbedArrows.Add((candidate.ShooterId, candidate.FireTick));
-                    continue;
-                }
-                if (target.StaysOnHit == false)
-                {
-                    takenBy[candidate.Slot] = (candidate.ShooterId, tick);
-                }
-                if (target.LinkedSlot >= 0)
-                {
-                    waveState.TryConsume(target.LinkedSlot);
-                    takenBy[target.LinkedSlot] = (candidate.ShooterId, tick);
                 }
 
                 //  무슨 일이 일어나는지는 여기서 정하지 않는다 — 공유 규칙 함수 하나가 정한다.
@@ -266,88 +226,15 @@ namespace LOP
                     continue;
                 }
 
-                int streak = 0, bonus = 0;
-                if (course.IsCatapult)
-                {
-                    if (target.IsTrap)
-                    {
-                        streaks.Break(candidate.ShooterId, candidate.FireTick);
-                    }
-                    else
-                    {
-                        (streak, bonus) = streaks.Hit(candidate.ShooterId, course.RoundOfStep(target.WaveIndex), candidate.FireTick);
-                    }
-                }
-
                 var score = entityRegistry.Get(candidate.ShooterId)?.Get<ArcheryScore>();
                 if (score != null)
                 {
-                    score.Gained += outcome.Gained + bonus;
+                    score.Gained += outcome.Gained;
                     score.Lost += outcome.Lost;
                 }
 
-                //  쏘면 안 되는 것: 이 틱 다음부터 StunTicks 동안 활을 못 든다. 이미 더 긴 금지가 걸려 있으면 그대로 둔다.
-                long stunUntil = 0;
-                if (outcome.StunTicks > 0)
-                {
-                    stunUntil = tick + outcome.StunTicks;
-                    var aim = entityRegistry.Get(candidate.ShooterId)?.Get<ArcheryAim>();
-                    if (aim != null && aim.StunnedUntilTick < stunUntil)
-                    {
-                        aim.StunnedUntilTick = stunUntil;
-                    }
-                }
-
                 eventBuffer.Append(new ArcheryTargetHitEvent(
-                    candidate.ShooterId, candidate.FireTick, outcome.Delta,
-                    waveIndex: target.WaveIndex, slotIndex: candidate.Slot, hitTick: tick, stunUntilTick: stunUntil,
-                    streak: streak, bonusPoints: bonus));
-            }
-        }
-
-        //  이미 먹힌 과녁인데, 이 화살을 쏠 때는 아직 있다고 볼 만했나. 제가 먹은 것은 해당 없다 —
-        //  다만 사과맨(사과·몸)은 사과를 누가 먹었든 판정이 끝난 것이라 늘 봐준다.
-        private bool WasRobbed(in ArcheryTarget target, in ArcheryShot shot)
-        {
-            return takenBy.TryGetValue(target.SlotIndex, out var by)
-                && (by.shooterId != shot.ShooterId || target.StaysOnHit || target.LinkedSlot >= 0)
-                && shot.FireTick <= by.tick + RobbedGraceTicks;
-        }
-
-        //  과녁이 설 수 있는 가장 먼 곳을 지났거나 땅 아래로 내려간 화살은 더 맞을 것이 없다 — 여기서 빗나감을 정한다.
-        private void SettleMisses(long tick)
-        {
-            var lane = course.SharedLane;
-            if (lane.HasValue == false)
-            {
-                return;
-            }
-            var shots = world.Shots;
-            for (int s = 0; s < shots.Count; s++)
-            {
-                var shot = shots[s];
-                var key = (shot.ShooterId, shot.FireTick);
-                if (spentArrows.Contains(key) || settledArrows.Contains(key))
-                {
-                    continue;
-                }
-                float seconds = (tick - shot.FireTick) * tickInterval;
-                if (seconds < 0f || seconds > ArcheryTrajectory.LifetimeSeconds + tickInterval * 0.5f)
-                {
-                    continue;   // 수명이 끝난 화살은 맞힌 기록도 지워졌다 — 다시 보면 맞힌 화살을 빗나갔다고 센다
-                }
-                Vector3 at = ArcheryTrajectory.PositionAt(shot, seconds) - lane.Value.ShooterPosition;
-                bool past = Vector3.Dot(at, lane.Value.Forward) > course.FarthestTargetM
-                         || at.y < 0f || seconds >= ArcheryTrajectory.LifetimeSeconds - tickInterval * 0.5f;
-                if (past == false)
-                {
-                    continue;
-                }
-                settledArrows.Add(key);
-                if (robbedArrows.Contains(key) == false)
-                {
-                    streaks.Break(shot.ShooterId, shot.FireTick);
-                }
+                    candidate.ShooterId, candidate.FireTick, outcome.Delta));
             }
         }
 
@@ -368,8 +255,6 @@ namespace LOP
         {
             long lifetimeTicks = (long)(ArcheryTrajectory.LifetimeSeconds / tickInterval) + 1;
             spentArrows.RemoveWhere(a => tick - a.fireTick > lifetimeTicks);
-            settledArrows.RemoveWhere(a => tick - a.fireTick > lifetimeTicks);
-            robbedArrows.RemoveWhere(a => tick - a.fireTick > lifetimeTicks);
         }
     }
 }

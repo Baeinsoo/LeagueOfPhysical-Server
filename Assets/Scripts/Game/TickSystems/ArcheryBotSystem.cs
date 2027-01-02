@@ -95,7 +95,7 @@ namespace LOP
             plan.Round = round;
             plan.Arrow = arrow;
             plan.DrawTick = from + rng.Range(20, 70);
-            //  쏘기 좋은 순간(1.2~2.2초) 언저리에서 놓는다.
+            //  쏘기 좋은 순간(0.5~2.2초) 언저리에서 놓는다.
             plan.ReleaseTick = plan.DrawTick + rng.Range(55, 105);
 
             //  봇마다 솜씨가 다르다 — 과녁 반지름의 18~34%쯤 흩어진다. 네 값을 더해 가운데로 모이게 한다.
